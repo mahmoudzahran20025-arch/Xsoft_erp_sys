@@ -41,3 +41,8 @@ next-env.d.ts
 
 # drizzle
 /db/migrations/*.sql
+
+# local database
+local.db
+local.db-shm
+local.db-wal

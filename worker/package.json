@@ -1,0 +1,34 @@
+{
+  "name": "soft-cream-worker-api",
+  "version": "1.0.0",
+  "description": "Cloudflare Worker API for Soft Cream ERP",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "deploy:production": "wrangler deploy --env production",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "type-check": "tsc --noEmit"
+  },
+  "keywords": [
+    "cloudflare",
+    "worker",
+    "api",
+    "erp"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "drizzle-orm": "^0.29.3",
+    "hono": "^3.12.0"
+  },
+  "devDependencies": {
+    "@clerk/backend": "^2.29.3",
+    "@cloudflare/workers-types": "^4.20231218.0",
+    "@types/node": "^20.10.6",
+    "typescript": "^5.3.3",
+    "vitest": "^1.1.0",
+    "wrangler": "^3.22.1"
+  }
+}

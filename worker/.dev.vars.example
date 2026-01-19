@@ -1,0 +1,24 @@
+# Cloudflare Worker Development Environment Variables
+# Copy this file to .dev.vars and fill in your actual values
+# DO NOT commit .dev.vars to version control!
+
+# Clerk Authentication
+# Get this from: https://dashboard.clerk.com → Your App → API Keys → Secret Key
+CLERK_SECRET_KEY=sk_test_xxxxxxxxxxxxx
+
+# CORS Configuration
+# Comma-separated list of allowed origins (no trailing slashes)
+# Include all local development ports you use
+ALLOWED_ORIGINS=http://localhost:3000,http://localhost:3001
+
+# Optional: Logging Level
+# Options: debug, info, warn, error
+# LOG_LEVEL=debug
+
+# Optional: Rate Limiting
+# RATE_LIMIT_ENABLED=false
+# RATE_LIMIT_MAX_REQUESTS=1000
+
+# Optional: Caching
+# CACHE_ENABLED=false
+# CACHE_TTL=300

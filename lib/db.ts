@@ -1,11 +1,15 @@
-import { drizzle } from 'drizzle-orm/d1'
+import { drizzle as drizzleD1 } from 'drizzle-orm/d1'
+import { drizzle as drizzleSqlite } from 'drizzle-orm/better-sqlite3'
 import type { DrizzleD1Database } from 'drizzle-orm/d1'
+import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
+import Database from 'better-sqlite3'
 import * as schema from '@/db/schema'
+import path from 'path'
 
 /**
  * Type for the database instance
  */
-export type Database = DrizzleD1Database<typeof schema>
+export type DbInstance = DrizzleD1Database<typeof schema> | BetterSQLite3Database<typeof schema>
 
 /**
  * Check if we're running in Cloudflare Workers/Pages environment
@@ -18,116 +22,24 @@ function isCloudflareEnvironment(): boolean {
 }
 
 /**
- * Create D1 HTTP client for development
+ * Create local SQLite database for development
  */
-function createD1HttpClient() {
-  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID
-  const databaseId = process.env.CLOUDFLARE_D1_DATABASE_ID
-  const apiToken = process.env.CLOUDFLARE_API_TOKEN
-
-  if (!accountId || !databaseId || !apiToken) {
-    throw new Error(
-      'Missing Cloudflare credentials in .env.local:\n' +
-      '- CLOUDFLARE_ACCOUNT_ID\n' +
-      '- CLOUDFLARE_D1_DATABASE_ID\n' +
-      '- CLOUDFLARE_API_TOKEN'
-    )
-  }
-
-  const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/d1/database/${databaseId}/query`
-
-  const client: any = {
-    prepare: (sql: string) => {
-      const statement = {
-        sql,
-        params: [] as any[],
-      }
-
-      return {
-        bind: (...params: any[]) => {
-          statement.params = params
-          return {
-            all: () => executeQuery([statement]),
-            run: () => executeQuery([statement]),
-            first: async () => {
-              const result = await executeQuery([statement])
-              return result.results?.[0] || null
-            },
-            raw: async () => {
-              const result = await executeQuery([statement])
-              return result.results || []
-            },
-          }
-        },
-        all: () => executeQuery([statement]),
-        run: () => executeQuery([statement]),
-        first: async () => {
-          const result = await executeQuery([statement])
-          return result.results?.[0] || null
-        },
-        raw: async () => {
-          const result = await executeQuery([statement])
-          return result.results || []
-        },
-      }
-    },
-    batch: async (statements: any[]) => {
-      const sqls = statements.map((stmt: any) => ({
-        sql: stmt.sql,
-        params: stmt.params || [],
-      }))
-      return executeQuery(sqls)
-    },
-    exec: (sql: string) => executeQuery([{ sql, params: [] }]),
-  }
+function createLocalDatabase(): BetterSQLite3Database<typeof schema> {
+  const dbPath = path.join(process.cwd(), 'local.db')
+  const sqlite = new Database(dbPath)
   
-  return client
-
-  async function executeQuery(statements: Array<{ sql: string; params: any[] }>) {
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${apiToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(statements.length === 1 ? statements[0] : statements),
-      })
-
-      if (!response.ok) {
-        const errorText = await response.text()
-        console.error('D1 API Error:', errorText)
-        throw new Error(`D1 API failed: ${response.status} ${response.statusText}`)
-      }
-
-      const data = await response.json()
-
-      if (!data.success) {
-        console.error('D1 Query Error:', data.errors)
-        throw new Error(`D1 Query failed: ${JSON.stringify(data.errors)}`)
-      }
-
-      const results = Array.isArray(data.result) ? data.result : [data.result]
-      const firstResult = results[0]
-
-      return {
-        results: firstResult.results || [],
-        success: firstResult.success !== false,
-        meta: firstResult.meta || {},
-      }
-    } catch (error: any) {
-      console.error('D1 Query execution failed:', error.message)
-      throw error
-    }
-  }
+  // Enable foreign keys
+  sqlite.pragma('foreign_keys = ON')
+  
+  return drizzleSqlite(sqlite, { schema })
 }
 
 /**
  * Create database instance
  * In production (Cloudflare Pages), this will use the D1 binding
- * In development, this will use HTTP API
+ * In development, this will use local SQLite
  */
-function createDatabase(): Database {
+function createDatabase(): DbInstance {
   if (typeof window !== 'undefined') {
     throw new Error('Database cannot be accessed from the browser')
   }
@@ -138,24 +50,24 @@ function createDatabase(): Database {
     // This is handled in next.config.js or wrangler.toml
     const d1Binding = (globalThis as any).DB
     if (d1Binding) {
-      return drizzle(d1Binding, { schema })
+      return drizzleD1(d1Binding, { schema })
     }
   }
 
-  // In development, use HTTP API
-  const client = createD1HttpClient()
-  return drizzle(client as any, { schema })
+  // In development, use local SQLite
+  console.log('🔧 Using local SQLite database for development')
+  return createLocalDatabase()
 }
 
 /**
  * Singleton database instance
  */
-let dbInstance: Database | null = null
+let dbInstance: DbInstance | null = null
 
 /**
  * Get database instance (lazy initialization)
  */
-export function getDbInstance(): Database {
+export function getDbInstance(): DbInstance {
   if (!dbInstance) {
     dbInstance = createDatabase()
   }
@@ -165,7 +77,7 @@ export function getDbInstance(): Database {
 /**
  * Default export for convenience
  */
-export const db = new Proxy({} as Database, {
+export const db = new Proxy({} as DbInstance, {
   get(_target, prop) {
     const instance = getDbInstance()
     return (instance as any)[prop]
@@ -176,5 +88,5 @@ export const db = new Proxy({} as Database, {
  * Legacy function for compatibility with Cloudflare Workers
  */
 export function getDb(d1: any) {
-  return drizzle(d1, { schema })
+  return drizzleD1(d1, { schema })
 }
