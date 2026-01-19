@@ -1,0 +1,473 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Base colors */
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+    
+    /* Primary color - Blue #1E40AF (Requirements 21.1) */
+    --primary: 221.2 83.2% 40%;
+    --primary-foreground: 210 40% 98%;
+    
+    /* Secondary colors */
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+    --accent: 210 40% 96.1%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+    
+    /* Semantic colors (Requirements 21.2) */
+    --success: 142 71% 45%; /* Green #22C55E */
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%; /* Yellow #FBBF24 */
+    --warning-foreground: 0 0% 0%;
+    --error: 0 72% 51%; /* Red #EF4444 */
+    --error-foreground: 0 0% 100%;
+    --destructive: 0 72% 51%; /* Red #EF4444 */
+    --destructive-foreground: 0 0% 100%;
+    
+    /* Special cell backgrounds (Requirements 21.3, 21.4) */
+    --auto-calculated: 45 93% 89%; /* Light yellow #FEF3C7 */
+    --readonly: 210 40% 96.1%; /* Light gray #F3F4F6 */
+    
+    /* Conditional formatting colors (Requirements 29.1-29.3) */
+    --variance-critical: 0 72% 51%; /* Red for >5% variance */
+    --variance-warning: 25 95% 53%; /* Orange for 2-5% variance */
+    --variance-good: 142 71% 45%; /* Green for <2% variance */
+    
+    /* Border and input */
+    --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 221.2 83.2% 40%;
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    /* Dark mode colors (Requirements 21.9) */
+    --background: 222.2 84% 4.9%; /* Dark background #111827 */
+    --foreground: 210 40% 98%; /* Light text #F3F4F6 */
+    --card: 222.2 84% 4.9%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222.2 84% 4.9%;
+    --popover-foreground: 210 40% 98%;
+    
+    /* Primary color in dark mode */
+    --primary: 217.2 91.2% 59.8%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+    
+    /* Secondary colors in dark mode */
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+    
+    /* Semantic colors in dark mode */
+    --success: 142 71% 45%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 0 0% 0%;
+    --error: 0 72% 51%;
+    --error-foreground: 0 0% 100%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+    
+    /* Special cell backgrounds in dark mode */
+    --auto-calculated: 45 93% 20%;
+    --readonly: 217.2 32.6% 17.5%;
+    
+    /* Conditional formatting in dark mode */
+    --variance-critical: 0 72% 51%;
+    --variance-warning: 25 95% 53%;
+    --variance-good: 142 71% 45%;
+    
+    /* Border and input in dark mode */
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 224.3 76.3% 48%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    /* Use Inter font family or system font stack (Requirements 21.5) */
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+  }
+  
+  /* Typography system (Requirements 21.6-21.8) */
+  .page-title {
+    @apply text-2xl font-bold;
+  }
+  
+  .section-title {
+    @apply text-xl font-semibold;
+  }
+  
+  .table-header {
+    @apply text-sm font-medium uppercase;
+  }
+}
+
+/* Accessibility improvements */
+@layer base {
+  /* Enhanced focus indicators - Requirements: 20.3 */
+  *:focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+  
+  /* Ensure focus is always visible */
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible,
+  [tabindex]:focus-visible {
+    @apply outline-none ring-2 ring-primary ring-offset-2;
+  }
+  
+  /* Screen reader only content */
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border-width: 0;
+  }
+  
+  /* Screen reader only but visible on focus - for skip links */
+  .sr-only:focus,
+  .sr-only:active {
+    position: static;
+    width: auto;
+    height: auto;
+    padding: inherit;
+    margin: inherit;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+  }
+  
+  /* Support text resizing up to 200% - Requirements: 20.7 */
+  html {
+    font-size: 100%;
+  }
+  
+  @media (min-width: 1920px) {
+    html {
+      font-size: 112.5%; /* 18px base */
+    }
+  }
+  
+  /* Ensure minimum color contrast ratios - Requirements: 20.4 */
+  /* Text colors are defined in CSS variables with sufficient contrast */
+  
+  /* High contrast mode support */
+  @media (prefers-contrast: high) {
+    :root {
+      --foreground: 0 0% 0%;
+      --background: 0 0% 100%;
+      --border: 0 0% 0%;
+    }
+    
+    .dark {
+      --foreground: 0 0% 100%;
+      --background: 0 0% 0%;
+      --border: 0 0% 100%;
+    }
+  }
+  
+  /* Reduced motion support */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Mobile touch optimizations */
+@layer utilities {
+  .touch-manipulation {
+    touch-action: manipulation;
+  }
+  
+  .touch-pan-x {
+    touch-action: pan-x;
+  }
+  
+  .touch-pan-y {
+    touch-action: pan-y;
+  }
+  
+  /* Minimum touch target size for mobile */
+  .touch-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  
+  /* Smooth scrolling for mobile */
+  .smooth-scroll {
+    -webkit-overflow-scrolling: touch;
+    scroll-behavior: smooth;
+  }
+}
+
+/* Safe area insets for notched devices */
+@layer utilities {
+  .safe-area-inset-top {
+    padding-top: env(safe-area-inset-top);
+  }
+  
+  .safe-area-inset-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  
+  .safe-area-inset-left {
+    padding-left: env(safe-area-inset-left);
+  }
+  
+  .safe-area-inset-right {
+    padding-right: env(safe-area-inset-right);
+  }
+  
+  /* Prevent text selection on touch devices for better UX */
+  .no-select {
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    -ms-user-select: none;
+    user-select: none;
+  }
+  
+  /* Optimize tap highlight */
+  .tap-highlight-transparent {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Responsive grid improvements */
+@layer components {
+  /* Mobile-first grid layouts */
+  .responsive-grid {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: 1fr;
+  }
+  
+  @media (min-width: 640px) {
+    .responsive-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+  
+  @media (min-width: 1024px) {
+    .responsive-grid {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+  
+  @media (min-width: 1280px) {
+    .responsive-grid {
+      grid-template-columns: repeat(4, 1fr);
+    }
+  }
+  
+  /* Mobile card layout */
+  .mobile-card {
+    @apply rounded-lg border bg-card p-4 shadow-sm;
+  }
+  
+  @media (max-width: 768px) {
+    .mobile-card {
+      @apply p-3;
+    }
+  }
+}
+
+/* Improve scrollbar on mobile */
+@layer base {
+  /* Hide scrollbar for Chrome, Safari and Opera */
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  
+  /* Hide scrollbar for IE, Edge and Firefox */
+  .hide-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+/* Loading skeleton animations - Requirements: 17.8, 17.9 */
+@layer utilities {
+  @keyframes shimmer {
+    0% {
+      background-position: -1000px 0;
+    }
+    100% {
+      background-position: 1000px 0;
+    }
+  }
+  
+  .animate-shimmer {
+    animation: shimmer 2s infinite linear;
+    background: linear-gradient(
+      to right,
+      hsl(var(--muted)) 0%,
+      hsl(var(--muted) / 0.5) 50%,
+      hsl(var(--muted)) 100%
+    );
+    background-size: 1000px 100%;
+  }
+}
+
+/* Loading indicator styles */
+@layer components {
+  .loading-spinner {
+    @apply h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent;
+  }
+  
+  .loading-dots {
+    @apply flex items-center gap-1;
+  }
+  
+  .loading-dots span {
+    @apply h-2 w-2 rounded-full bg-primary animate-bounce;
+  }
+  
+  .loading-dots span:nth-child(2) {
+    animation-delay: 0.1s;
+  }
+  
+  .loading-dots span:nth-child(3) {
+    animation-delay: 0.2s;
+  }
+}
+
+/* Conditional formatting utilities - Requirements: 29.1-29.10 */
+@layer utilities {
+  /* Variance color coding */
+  .variance-critical {
+    @apply bg-variance-critical/10 border-variance-critical text-variance-critical;
+  }
+  
+  .variance-warning {
+    @apply bg-variance-warning/10 border-variance-warning text-variance-warning;
+  }
+  
+  .variance-good {
+    @apply bg-variance-good/10 border-variance-good text-variance-good;
+  }
+  
+  /* Cell backgrounds for grids */
+  .cell-auto-calculated {
+    @apply bg-auto-calculated italic cursor-not-allowed;
+  }
+  
+  .cell-readonly {
+    @apply bg-readonly cursor-default;
+  }
+  
+  .cell-editable {
+    @apply bg-background cursor-text;
+  }
+  
+  /* Status badges */
+  .badge-draft {
+    @apply bg-muted text-muted-foreground;
+  }
+  
+  .badge-pending {
+    @apply bg-warning/10 text-warning border-warning;
+  }
+  
+  .badge-approved {
+    @apply bg-success/10 text-success border-success;
+  }
+  
+  .badge-posted {
+    @apply bg-primary/10 text-primary border-primary;
+  }
+  
+  .badge-locked {
+    @apply bg-muted text-muted-foreground border-muted-foreground;
+  }
+  
+  .badge-low-stock {
+    @apply bg-error/10 text-error border-error;
+  }
+  
+  .badge-overdue {
+    @apply bg-error/10 text-error border-error;
+  }
+  
+  /* Shake animation for validation errors - Requirements: 29.5 */
+  @keyframes shake {
+    0%, 100% {
+      transform: translateX(0);
+    }
+    10%, 30%, 50%, 70%, 90% {
+      transform: translateX(-4px);
+    }
+    20%, 40%, 60%, 80% {
+      transform: translateX(4px);
+    }
+  }
+  
+  .animate-shake {
+    animation: shake 0.5s ease-in-out;
+  }
+  
+  /* Pulse animation for alerts */
+  @keyframes pulse-border {
+    0%, 100% {
+      border-color: hsl(var(--error));
+      opacity: 1;
+    }
+    50% {
+      border-color: hsl(var(--error));
+      opacity: 0.5;
+    }
+  }
+  
+  .animate-pulse-border {
+    animation: pulse-border 2s ease-in-out infinite;
+  }
+  
+  /* Highlight animation for variance */
+  @keyframes highlight {
+    0% {
+      background-color: transparent;
+    }
+    50% {
+      background-color: hsl(var(--error) / 0.2);
+    }
+    100% {
+      background-color: transparent;
+    }
+  }
+  
+  .animate-highlight {
+    animation: highlight 1s ease-in-out;
+  }
+}

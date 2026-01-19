@@ -1,0 +1,43 @@
+# Cloudflare Workers Configuration for Production
+# This file contains production-specific settings for deployment
+
+name = "inventory-erp-system-production"
+compatibility_date = "2024-01-01"
+main = ".next/server/app/api/[[...route]]/route.js"
+
+# Production D1 Database Configuration
+[[d1_databases]]
+binding = "DB"
+database_name = "inventory-erp-production"
+database_id = "REPLACE_WITH_PRODUCTION_DATABASE_ID"
+
+# Production R2 Storage Configuration
+[[r2_buckets]]
+binding = "STORAGE"
+bucket_name = "inventory-erp-storage-production"
+
+# Production Environment Variables
+[vars]
+NEXT_PUBLIC_APP_URL = "https://your-domain.com"
+NODE_ENV = "production"
+
+# Production-specific settings
+[build]
+command = "npm run build"
+
+# Deployment settings
+[env.production]
+name = "inventory-erp-system-production"
+route = "your-domain.com/*"
+
+# Performance and limits
+[limits]
+cpu_ms = 50
+
+# Observability
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+# Compatibility flags for production
+compatibility_flags = ["nodejs_compat"]
