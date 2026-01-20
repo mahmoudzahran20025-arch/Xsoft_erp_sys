@@ -1,12 +1,14 @@
 import { Suspense } from 'react'
-import { getBranches } from '@/lib/actions/branches'
+import { api } from '@/lib/api-client'
 import { BranchList } from '@/components/branches/branch-list'
 import { Button } from '@/components/ui/button'
 import { Plus } from 'lucide-react'
 import Link from 'next/link'
 
 export default async function BranchesPage() {
-  const branches = await getBranches()
+  // Fetch branches from Worker API instead of Server Actions
+  const response = await api.get('/api/branches')
+  const branches = response.data || response.branches || []
 
   return (
     <div className="container mx-auto py-6 space-y-6">

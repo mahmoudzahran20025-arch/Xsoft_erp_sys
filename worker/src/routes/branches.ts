@@ -133,7 +133,7 @@ export function registerBranchRoutes(router: Router): void {
       requirePermission('branches:write')(
         auditLog('branch', 'delete')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
           try {
-            await branchService.deleteBranch(env, params!.id);
+            await branchService.remove(env, params!.id);
             return noContentResponse();
           } catch (error) {
             console.error('Error deleting branch:', error);

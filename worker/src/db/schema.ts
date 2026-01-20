@@ -39,6 +39,7 @@ export const users = sqliteTable('users', {
   full_name: text('full_name').notNull(),
   role: text('role', { enum: ['Admin', 'Manager', 'Cashier', 'Staff'] }).notNull(),
   branch_id: text('branch_id').references(() => branches.id),
+  hourly_rate: real('hourly_rate').notNull().default(0),
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
   created_at: integer('created_at', { mode: 'timestamp' })
     .notNull()
@@ -374,31 +375,71 @@ export const attendance = sqliteTable(
 export const tasks = sqliteTable('tasks', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   title: text('title').notNull(),
-  description: text('description').notNull(),
-  assigned_to: text('assigned_to')
-    .notNull()
-    .references(() => users.id),
-  branch_id: text('branch_id')
-    .notNull()
-    .references(() => branches.id),
-  due_date: integer('due_date', { mode: 'timestamp' }).notNull(),
-  priority: text('priority', { enum: ['low', 'medium', 'high'] })
-    .notNull()
-    .default('medium'),
+  description: text('description'),
+  assigned_to: text('assigned_to').references(() => users.id),
+  assigned_by: text('assigned_by').notNull().references(() => users.id),
+  branch_id: text('branch_id').notNull().references(() => branches.id),
   status: text('status', {
     enum: ['pending', 'in_progress', 'completed', 'cancelled'],
   })
     .notNull()
     .default('pending'),
-  completed_at: integer('completed_at', { mode: 'timestamp' }),
-  notes: text('notes'),
-  created_by: text('created_by')
+  priority: text('priority', { enum: ['low', 'medium', 'high', 'urgent'] })
     .notNull()
-    .references(() => users.id),
+    .default('medium'),
+  due_date: integer('due_date', { mode: 'timestamp' }),
+  completed_at: integer('completed_at', { mode: 'timestamp' }),
   created_at: integer('created_at', { mode: 'timestamp' })
     .notNull()
     .$defaultFn(() => new Date()),
   updated_at: integer('updated_at', { mode: 'timestamp' })
+    .notNull()
+    .$defaultFn(() => new Date()),
+})
+
+// ============================================================================
+// HR / PAYROLL TASKS
+// ============================================================================
+
+/**
+ * Task definitions - Used for employee task entries
+ */
+export const taskDefinitions = sqliteTable('task_definitions', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  name: text('name').notNull(),
+  description: text('description'),
+  default_rate: real('default_rate').notNull().default(0),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  created_at: integer('created_at', { mode: 'timestamp' })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updated_at: integer('updated_at', { mode: 'timestamp' })
+    .notNull()
+    .$defaultFn(() => new Date()),
+})
+
+/**
+ * Employee task entries - HR / Payroll / Productivity
+ */
+export const employeeTaskEntries = sqliteTable('employee_task_entries', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  employee_id: text('employee_id')
+    .notNull()
+    .references(() => users.id),
+  task_definition_id: text('task_definition_id')
+    .notNull()
+    .references(() => taskDefinitions.id),
+  task_value: real('task_value').notNull(),
+  rate: real('rate').notNull(),
+  points: real('points').notNull(),
+  branch_id: text('branch_id')
+    .notNull()
+    .references(() => branches.id),
+  timestamp: integer('timestamp', { mode: 'timestamp' }).notNull(),
+  created_by: text('created_by')
+    .notNull()
+    .references(() => users.id),
+  created_at: integer('created_at', { mode: 'timestamp' })
     .notNull()
     .$defaultFn(() => new Date()),
 })
@@ -483,6 +524,51 @@ export const systemSettings = sqliteTable('system_settings', {
     .$defaultFn(() => new Date()),
 })
 
+export const templates = sqliteTable('templates', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  name: text('name').notNull(),
+  type: text('type', {
+    enum: ['purchase_order', 'branch_setup'],
+  }).notNull(),
+  scope: text('scope', { enum: ['global', 'branch'] })
+    .notNull()
+    .default('global'),
+  branch_id: text('branch_id').references(() => branches.id),
+  version: integer('version').notNull().default(1),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  created_by: text('created_by')
+    .notNull()
+    .references(() => users.id),
+  created_at: integer('created_at', { mode: 'timestamp' })
+    .notNull()
+    .$defaultFn(() => new Date()),
+})
+
+export const templateLines = sqliteTable(
+  'template_lines',
+  {
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    template_id: text('template_id')
+      .notNull()
+      .references(() => templates.id),
+    line_type: text('line_type', {
+      enum: ['category', 'product'],
+    }).notNull(),
+    category_id: text('category_id').references(() => categories.id),
+    product_id: text('product_id').references(() => products.id),
+    default_qty: real('default_qty'),
+    sort_order: integer('sort_order').notNull().default(0),
+    validation_rules: text('validation_rules'),
+    created_at: integer('created_at', { mode: 'timestamp' })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => ({
+    templateIdx: index('idx_template_lines_template').on(table.template_id),
+  })
+)
+
+
 // ============================================================================
 // TYPE EXPORTS
 // ============================================================================
@@ -522,6 +608,15 @@ export type NewNotification = typeof notifications.$inferInsert
 
 export type AuditLog = typeof auditLogs.$inferSelect
 export type NewAuditLog = typeof auditLogs.$inferInsert
+
+export type SystemSetting = typeof systemSettings.$inferSelect
+export type NewSystemSetting = typeof systemSettings.$inferInsert
+
+export type Template = typeof templates.$inferSelect
+export type NewTemplate = typeof templates.$inferInsert
+
+export type TemplateLine = typeof templateLines.$inferSelect
+export type NewTemplateLine = typeof templateLines.$inferInsert
 
 /**
  * Payroll Runs table

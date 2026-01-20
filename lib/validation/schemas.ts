@@ -365,6 +365,7 @@ export const attendanceSchema = z
     attendance_date: dateSchema,
     check_in_time: dateSchema,
     check_out_time: dateSchema.optional(),
+    work_hours: nonNegativeNumberSchema.optional(),
     status: attendanceStatusSchema,
     notes: optionalStringSchema,
   })
@@ -393,20 +394,33 @@ export const taskStatusSchema = z.enum(
   }
 )
 
-export const taskPrioritySchema = z.enum(['low', 'medium', 'high'], {
+export const taskPrioritySchema = z.enum(['low', 'medium', 'high', 'urgent'], {
   errorMap: () => ({ message: 'Invalid task priority' }),
 })
 
 export const taskSchema = z
   .object({
     title: requiredStringSchema,
-    description: requiredStringSchema,
-    assigned_to: requiredStringSchema,
+    description: optionalStringSchema,
+    assigned_to: optionalStringSchema,
     branch_id: requiredStringSchema,
-    due_date: dateSchema,
+    due_date: dateSchema.optional(),
     priority: taskPrioritySchema.default('medium'),
     status: taskStatusSchema.default('pending'),
-    notes: optionalStringSchema,
+  })
+  .strict()
+
+// ============================================================================
+// Employee Task Entry Schemas
+// ============================================================================
+
+export const employeeTaskEntrySchema = z
+  .object({
+    employee_id: requiredStringSchema,
+    task_definition_id: requiredStringSchema,
+    task_value: nonNegativeNumberSchema,
+    branch_id: requiredStringSchema,
+    timestamp: dateSchema,
   })
   .strict()
 

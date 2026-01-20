@@ -27,6 +27,7 @@ vi.mock('../db', () => ({
   getDatabase: vi.fn(() => mockDb),
   schema: {
     attendance: 'attendance',
+    users: 'users',
   },
 }));
 
@@ -41,10 +42,11 @@ describe('Payroll Service', () => {
         user_id: 'user-1',
         start_date: new Date('2023-01-01'),
         end_date: new Date('2023-01-31'),
-        hourly_rate: 20,
       };
 
-      mockDb.where.mockResolvedValue(mockAttendance);
+      mockDb.where
+        .mockResolvedValueOnce([{ hourly_rate: 20 }])
+        .mockResolvedValueOnce(mockAttendance);
       const result = await payrollService.calculatePayroll({} as Env, input);
 
       const expectedHours = 8 + 7.5 + 8.25;

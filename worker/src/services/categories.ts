@@ -21,8 +21,8 @@ export interface CategoryWithChildren extends Category {
  * List all categories
  * Returns flat list of all categories
  */
-export async function list(env: Env): Promise<Category[]> {
-  const db = getDatabase(env);
+export async function list(_env: Env): Promise<Category[]> {
+  const db = getDatabase();
   const categories = await db.select().from(schema.categories).all();
   return categories;
 }
@@ -31,8 +31,8 @@ export async function list(env: Env): Promise<Category[]> {
  * List categories in hierarchical structure
  * Returns categories organized as a tree
  */
-export async function listHierarchical(env: Env): Promise<CategoryWithChildren[]> {
-  const db = getDatabase(env);
+export async function listHierarchical(_env: Env): Promise<CategoryWithChildren[]> {
+  const db = getDatabase();
   const allCategories = await db.select().from(schema.categories).all();
   
   // Build a map for quick lookup
@@ -68,8 +68,8 @@ export async function listHierarchical(env: Env): Promise<CategoryWithChildren[]
 /**
  * Get a single category by ID
  */
-export async function get(env: Env, id: string): Promise<Category | null> {
-  const db = getDatabase(env);
+export async function get(_env: Env, id: string): Promise<Category | null> {
+  const db = getDatabase();
   const categories = await db
     .select()
     .from(schema.categories)
@@ -83,11 +83,11 @@ export async function get(env: Env, id: string): Promise<Category | null> {
 /**
  * Get category with its children
  */
-export async function getWithChildren(env: Env, id: string): Promise<CategoryWithChildren | null> {
-  const db = getDatabase(env);
+export async function getWithChildren(_env: Env, id: string): Promise<CategoryWithChildren | null> {
+  const db = getDatabase();
   
   // Get the category
-  const category = await get(env, id);
+  const category = await get(_env, id);
   if (!category) {
     return null;
   }
@@ -108,12 +108,12 @@ export async function getWithChildren(env: Env, id: string): Promise<CategoryWit
 /**
  * Create a new category
  */
-export async function create(env: Env, data: { name: string; parent_id?: string | null; active?: boolean }): Promise<Category> {
-  const db = getDatabase(env);
+export async function create(_env: Env, data: { name: string; parent_id?: string | null; active?: boolean }): Promise<Category> {
+  const db = getDatabase();
   
   // If parent_id is provided, verify parent exists
   if (data.parent_id) {
-    const parent = await get(env, data.parent_id);
+    const parent = await get(_env, data.parent_id);
     if (!parent) {
       throw new Error('Parent category not found');
     }
@@ -145,7 +145,7 @@ export async function create(env: Env, data: { name: string; parent_id?: string 
   await db.insert(schema.categories).values(newCategory).run();
   
   // Return the created category
-  const created = await get(env, id);
+  const created = await get(_env, id);
   if (!created) {
     throw new Error('Failed to create category');
   }
@@ -157,14 +157,14 @@ export async function create(env: Env, data: { name: string; parent_id?: string 
  * Update an existing category
  */
 export async function update(
-  env: Env,
+  _env: Env,
   id: string,
   data: { name?: string; parent_id?: string | null; active?: boolean }
 ): Promise<Category> {
-  const db = getDatabase(env);
+  const db = getDatabase();
   
   // Check if category exists
-  const existing = await get(env, id);
+  const existing = await get(_env, id);
   if (!existing) {
     throw new Error('Category not found');
   }
@@ -173,7 +173,7 @@ export async function update(
   if (data.parent_id !== undefined) {
     if (data.parent_id) {
       // Check if parent exists
-      const parent = await get(env, data.parent_id);
+      const parent = await get(_env, data.parent_id);
       if (!parent) {
         throw new Error('Parent category not found');
       }
@@ -184,7 +184,7 @@ export async function update(
       }
       
       // Prevent circular references (check if new parent is a descendant)
-      const isDescendant = await checkIsDescendant(env, id, data.parent_id);
+      const isDescendant = await checkIsDescendant(_env, id, data.parent_id);
       if (isDescendant) {
         throw new Error('Cannot set a descendant as parent (circular reference)');
       }
@@ -222,7 +222,7 @@ export async function update(
     .run();
   
   // Return updated category
-  const updated = await get(env, id);
+  const updated = await get(_env, id);
   if (!updated) {
     throw new Error('Failed to update category');
   }
@@ -234,11 +234,11 @@ export async function update(
  * Delete a category
  * Prevents deletion if category has children or products
  */
-export async function deleteCategory(env: Env, id: string): Promise<void> {
-  const db = getDatabase(env);
+export async function remove(_env: Env, id: string): Promise<void> {
+  const db = getDatabase();
   
   // Check if category exists
-  const existing = await get(env, id);
+  const existing = await get(_env, id);
   if (!existing) {
     throw new Error('Category not found');
   }
@@ -278,7 +278,7 @@ export async function deleteCategory(env: Env, id: string): Promise<void> {
  * Helper function to check if a category is a descendant of another
  * Used to prevent circular references
  */
-async function checkIsDescendant(env: Env, ancestorId: string, potentialDescendantId: string): Promise<boolean> {
+async function checkIsDescendant(_env: Env, ancestorId: string, potentialDescendantId: string): Promise<boolean> {
   let currentId: string | null = potentialDescendantId;
   const visited = new Set<string>();
   
@@ -295,7 +295,7 @@ async function checkIsDescendant(env: Env, ancestorId: string, potentialDescenda
     }
     
     // Get parent
-    const category = await get(env, currentId);
+    const category = await get(_env, currentId);
     if (!category) {
       return false;
     }

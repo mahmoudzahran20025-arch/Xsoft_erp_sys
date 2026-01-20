@@ -149,7 +149,7 @@ export function registerCategoryRoutes(router: Router): void {
       requirePermission('categories:write')(
         auditLog('category', 'delete')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
           try {
-            await categoryService.deleteCategory(env, params!.id);
+            await categoryService.remove(env, params!.id);
             return noContentResponse();
           } catch (error) {
             console.error('Error deleting category:', error);

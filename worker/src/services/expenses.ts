@@ -20,8 +20,8 @@ export interface ExpenseInput {
  * Creates a new expense record.
  * Requirement 17.1: Implement create() method
  */
-export async function create(env: Env, input: ExpenseInput) {
-  const db = getDatabase(env);
+export async function create(_env: Env, input: ExpenseInput) {
+  const db = getDatabase();
   const [newExpense] = await db.insert(schema.shiftExpenses).values(input).returning();
   return newExpense;
 }
@@ -30,8 +30,8 @@ export async function create(env: Env, input: ExpenseInput) {
  * Retrieves a list of expenses for a given shift.
  * Requirement 17.1: Implement list() method
  */
-export async function list(env: Env, shiftId: string) {
-  const db = getDatabase(env);
+export async function list(_env: Env, shiftId: string) {
+  const db = getDatabase();
   return db.select().from(schema.shiftExpenses).where(eq(schema.shiftExpenses.shift_id, shiftId));
 }
 
@@ -39,8 +39,8 @@ export async function list(env: Env, shiftId: string) {
  * Updates an existing expense record.
  * Requirement 17.1: Implement update() method
  */
-export async function update(env: Env, id: string, input: Partial<ExpenseInput>) {
-  const db = getDatabase(env);
+export async function update(_env: Env, id: string, input: Partial<ExpenseInput>) {
+  const db = getDatabase();
   const [updatedExpense] = await db.update(schema.shiftExpenses).set(input).where(eq(schema.shiftExpenses.id, id)).returning();
   if (!updatedExpense) {
     throw new Error('Expense not found.');
@@ -52,10 +52,10 @@ export async function update(env: Env, id: string, input: Partial<ExpenseInput>)
  * Deletes an expense record.
  * Requirement 17.1: Implement delete() method
  */
-export async function deleteExpense(env: Env, id: string) {
-  const db = getDatabase(env);
-  const result = await db.delete(schema.shiftExpenses).where(eq(schema.shiftExpenses.id, id)).returning();
-  if (result.length === 0) {
+export async function deleteExpense(_env: Env, id: string) {
+  const db = getDatabase();
+  const result = await db.delete(schema.shiftExpenses).where(eq(schema.shiftExpenses.id, id)).run();
+  if (!result.success) {
     throw new Error('Expense not found.');
   }
 }

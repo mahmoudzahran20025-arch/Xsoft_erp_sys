@@ -139,4 +139,109 @@ export function registerInventoryRoutes(router: Router): void {
       return ErrorResponses.databaseError('Failed to get movement history');
     }
   }));
+
+  router.post('/api/inventory/movements', requirePermission('inventory:read')(async (request: AuthenticatedRequest, env: Env) => {
+    try {
+      const body: any = await request.json();
+
+      if (body?.filters) {
+        const filters: inventoryService.MovementFilters = {
+          product_id: typeof body.filters.product_id === 'string' ? body.filters.product_id : undefined,
+          branch_id: typeof body.filters.branch_id === 'string' ? body.filters.branch_id : undefined,
+          movement_type: typeof body.filters.movement_type === 'string' ? body.filters.movement_type : undefined,
+          date_from: body.filters.date_from ? new Date(body.filters.date_from) : undefined,
+          date_to: body.filters.date_to ? new Date(body.filters.date_to) : undefined,
+          page: typeof body.filters.page === 'number' ? body.filters.page : undefined,
+          limit: typeof body.filters.limit === 'number' ? body.filters.limit : undefined,
+        };
+
+        const movements = await inventoryService.listMovements(env, filters);
+        return successResponse(movements);
+      }
+
+      if (!body?.product_id || !body?.branch_id || typeof body?.quantity !== 'number' || !body?.movement_type) {
+        return ErrorResponses.badRequest('Invalid inventory movement data');
+      }
+
+      const created = await inventoryService.createMovement(env, {
+        product_id: body.product_id,
+        branch_id: body.branch_id,
+        movement_type: body.movement_type,
+        quantity: Number(body.quantity),
+        reference_type: body.reference_type,
+        reference_id: body.reference_id,
+        created_by: request.userId!,
+        notes: body.notes,
+      });
+
+      return createdResponse(created);
+    } catch (error) {
+      console.error('Error handling inventory movements:', error);
+      if (error instanceof Error && error.message.includes('not found')) {
+        return ErrorResponses.notFound(error.message);
+      }
+      return ErrorResponses.databaseError('Failed to handle inventory movements');
+    }
+  }));
+
+  router.post('/api/inventory/current', requirePermission('inventory:read')(async (request: AuthenticatedRequest, env: Env) => {
+    try {
+      const body: any = await request.json();
+      const filters = body?.filters ?? {};
+
+      if (!filters.branch_id) {
+        return ErrorResponses.badRequest('Branch ID is required');
+      }
+
+      const inventory = await inventoryService.getCurrentInventory(env, {
+        branch_id: filters.branch_id,
+        category_id: typeof filters.category_id === 'string' ? filters.category_id : undefined,
+        low_stock: typeof filters.low_stock === 'boolean' ? filters.low_stock : undefined,
+        page: typeof filters.page === 'number' ? filters.page : undefined,
+        limit: typeof filters.limit === 'number' ? filters.limit : undefined,
+      });
+
+      return successResponse(inventory);
+    } catch (error) {
+      console.error('Error fetching current inventory:', error);
+      return ErrorResponses.databaseError('Failed to fetch current inventory');
+    }
+  }));
+
+  router.get('/api/inventory/stats', requirePermission('inventory:read')(async (request: AuthenticatedRequest, env: Env) => {
+    try {
+      const url = new URL(request.url);
+      const branchId = url.searchParams.get('branch_id') || undefined;
+      const stats = await inventoryService.getInventoryStats(env, branchId);
+      return successResponse(stats);
+    } catch (error) {
+      console.error('Error fetching inventory stats:', error);
+      return ErrorResponses.databaseError('Failed to fetch inventory stats');
+    }
+  }));
+
+  /**
+   * Get branch inventory balances
+   */
+  router.get('/api/inventory/branch-balances', requirePermission('inventory:read')(async (request: AuthenticatedRequest, env: Env) => {
+    try {
+      const url = new URL(request.url);
+      const branchId = url.searchParams.get('branch_id');
+      
+      if (!branchId) {
+        return ErrorResponses.badRequest('Branch ID is required');
+      }
+
+      const result = await inventoryService.getBranchInventoryBalances(env, branchId);
+      
+      if (!result.success) {
+        return ErrorResponses.notFound('Failed to fetch branch inventory balances');
+      }
+
+      return successResponse(result.data);
+    } catch (error) {
+      console.error('Error fetching branch inventory balances:', error);
+      return ErrorResponses.internalError('Failed to fetch branch inventory balances');
+    }
+  }));
 }

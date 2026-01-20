@@ -12,8 +12,8 @@ import type { Branch, NewBranch } from '../db/schema';
 /**
  * List all branches
  */
-export async function list(env: Env): Promise<Branch[]> {
-  const db = getDatabase(env);
+export async function list(_env: Env): Promise<Branch[]> {
+  const db = getDatabase();
   const branches = await db.select().from(schema.branches).all();
   return branches;
 }
@@ -21,8 +21,8 @@ export async function list(env: Env): Promise<Branch[]> {
 /**
  * Get a single branch by ID
  */
-export async function get(env: Env, id: string): Promise<Branch | null> {
-  const db = getDatabase(env);
+export async function get(_env: Env, id: string): Promise<Branch | null> {
+  const db = getDatabase();
   const branches = await db
     .select()
     .from(schema.branches)
@@ -36,8 +36,8 @@ export async function get(env: Env, id: string): Promise<Branch | null> {
 /**
  * Create a new branch
  */
-export async function create(env: Env, data: Omit<NewBranch, 'id' | 'created_at' | 'updated_at'>): Promise<Branch> {
-  const db = getDatabase(env);
+export async function create(_env: Env, data: Omit<NewBranch, 'id' | 'created_at' | 'updated_at'>): Promise<Branch> {
+  const db = getDatabase();
   
   // Check if code already exists
   const existing = await db
@@ -65,7 +65,7 @@ export async function create(env: Env, data: Omit<NewBranch, 'id' | 'created_at'
   await db.insert(schema.branches).values(newBranch).run();
   
   // Return the created branch
-  const created = await get(env, id);
+  const created = await get(_env, id);
   if (!created) {
     throw new Error('Failed to create branch');
   }
@@ -77,14 +77,14 @@ export async function create(env: Env, data: Omit<NewBranch, 'id' | 'created_at'
  * Update an existing branch
  */
 export async function update(
-  env: Env,
+  _env: Env,
   id: string,
   data: Partial<Omit<NewBranch, 'id' | 'created_at' | 'updated_at'>>
 ): Promise<Branch> {
-  const db = getDatabase(env);
+  const db = getDatabase();
   
   // Check if branch exists
-  const existing = await get(env, id);
+  const existing = await get(_env, id);
   if (!existing) {
     throw new Error('Branch not found');
   }
@@ -116,7 +116,7 @@ export async function update(
     .run();
   
   // Return updated branch
-  const updated = await get(env, id);
+  const updated = await get(_env, id);
   if (!updated) {
     throw new Error('Failed to update branch');
   }
@@ -127,11 +127,11 @@ export async function update(
 /**
  * Delete a branch
  */
-export async function deleteBranch(env: Env, id: string): Promise<void> {
-  const db = getDatabase(env);
+export async function remove(_env: Env, id: string): Promise<void> {
+  const db = getDatabase();
   
   // Check if branch exists
-  const existing = await get(env, id);
+  const existing = await get(_env, id);
   if (!existing) {
     throw new Error('Branch not found');
   }

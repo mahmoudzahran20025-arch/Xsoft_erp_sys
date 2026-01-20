@@ -23,8 +23,8 @@ export interface AuditLogInput {
  * Requirement 20.1: Log all create/update/delete operations
  * Requirement 20.2: Record user, timestamp, and action
  */
-export async function createLog(env: Env, input: AuditLogInput): Promise<void> {
-  const db = getDatabase(env);
+export async function createLog(_env: Env, input: AuditLogInput): Promise<void> {
+  const db = getDatabase();
   
   await db.insert(schema.auditLogs).values({
     user_id: input.user_id,
@@ -40,14 +40,14 @@ export async function createLog(env: Env, input: AuditLogInput): Promise<void> {
  * List audit log entries with filtering and pagination
  * Requirement 20.3: Expose audit data to authorized roles
  */
-export async function list(env: Env, options: {
+export async function list(_env: Env, options: {
   page: number;
   limit: number;
   user_id?: string;
   entity_type?: string;
   entity_id?: string;
 }) {
-  const db = getDatabase(env);
+  const db = getDatabase();
   const offset = (options.page - 1) * options.limit;
 
   const conditions = [];

@@ -16,13 +16,13 @@ import * as auditService from './audit';
  * Transition the status of a workflow entity.
  */
 export async function transitionStatus(
-  env: Env,
+  _env: Env,
   entityType: string,
   entityId: string,
   newStatus: WorkflowStatus,
   user: { id: string; role: UserRole; ip_address: string }
 ): Promise<WorkflowEntity> {
-  const db = getDatabase(env);
+  const db = getDatabase();
 
   // This is a simplified example. A real implementation would need a way
   // to dynamically select the correct table based on entityType.
@@ -58,7 +58,7 @@ export async function transitionStatus(
   const [updatedEntity] = await db.update(table).set(updateData).where(eq(table.id, entityId)).returning();
 
   // Requirement 15.5: Log all status transitions
-  await auditService.createLog(env, {
+  await auditService.createLog(_env, {
     user_id: user.id,
     action: 'update',
     entity_type: entityType,

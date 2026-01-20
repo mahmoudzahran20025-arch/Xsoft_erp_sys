@@ -8,6 +8,10 @@ binding = "DB"
 database_name = "soft_cream_erbz"
 database_id = "8e7cce4e-9b6f-4ae1-95cf-ef2f2f8aa117"
 
+# Assets directory
+[assets]
+directory = "./dist"
+
 # Environment Variables
 [vars]
 ALLOWED_ORIGINS = "http://localhost:3000,https://your-production-domain.com"

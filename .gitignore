@@ -40,7 +40,6 @@ next-env.d.ts
 .dev.vars
 
 # drizzle
-/db/migrations/*.sql
 
 # local database
 local.db

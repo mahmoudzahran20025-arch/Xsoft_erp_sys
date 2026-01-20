@@ -1,0 +1,20 @@
+name = "inventory-erp-frontend"
+compatibility_date = "2024-01-01"
+
+# Pages Configuration
+pages_build_output_dir = ".next"
+
+# Environment Variables
+[vars]
+NEXT_PUBLIC_APP_URL = "http://localhost:3000"
+NEXT_PUBLIC_WORKER_API_URL = "http://localhost:8787"
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = "pk_test_xxxxx" # Replace with actual key
+
+# Production Environment
+[env.production]
+name = "inventory-erp-frontend-production"
+vars = { 
+    NEXT_PUBLIC_APP_URL = "https://your-production-domain.com",
+    NEXT_PUBLIC_WORKER_API_URL = "https://zsoftcream-erpsyszah.mahmoud-one2026.workers.dev",
+    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY = "pk_test_xxxxx" # Replace with actual production key
+}

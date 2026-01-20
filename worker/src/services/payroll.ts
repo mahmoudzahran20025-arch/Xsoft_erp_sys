@@ -13,15 +13,23 @@ export interface PayrollCalculationInput {
   user_id: string;
   start_date: Date;
   end_date: Date;
-  hourly_rate: number;
 }
 
 /**
  * Calculates payroll for a single user over a given period.
  * Requirement 19.1: Implement calculatePayroll() method
  */
-export async function calculatePayroll(env: Env, input: PayrollCalculationInput) {
-  const db = getDatabase(env);
+export async function calculatePayroll(_env: Env, input: PayrollCalculationInput) {
+  const db = getDatabase();
+
+  const [user] = await db
+    .select({ hourly_rate: schema.users.hourly_rate })
+    .from(schema.users)
+    .where(eq(schema.users.id, input.user_id));
+
+  if (!user) {
+    throw new Error('User not found');
+  }
 
   const attendanceRecords = await db.select().from(schema.attendance).where(
     and(
@@ -32,7 +40,7 @@ export async function calculatePayroll(env: Env, input: PayrollCalculationInput)
   );
 
   const totalHours = attendanceRecords.reduce((sum, record) => sum + (record.work_hours || 0), 0);
-  const baseSalary = totalHours * input.hourly_rate;
+  const baseSalary = totalHours * Number(user.hourly_rate || 0);
 
   // Points and other adjustments would be calculated and added here
 

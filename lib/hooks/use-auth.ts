@@ -31,10 +31,11 @@ export function useCurrentUser() {
       }
 
       try {
-        const response = await fetch('/api/auth/me')
+        const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8787'
+        const response = await fetch(`${baseUrl}/api/users/me`)
         if (response.ok) {
           const data = await response.json()
-          setDbUser(data.user)
+          setDbUser(data.user || data.data)
         }
       } catch (error) {
         console.error('Error fetching user:', error)

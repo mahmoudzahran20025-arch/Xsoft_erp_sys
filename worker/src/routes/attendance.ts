@@ -64,6 +64,12 @@ export function registerAttendanceRoutes(router: Router): void {
       const input: attendanceService.ListAttendanceInput = {
         branch_id: url.searchParams.get('branch_id') || undefined,
         user_id: url.searchParams.get('user_id') || undefined,
+        start_date: url.searchParams.get('start_date')
+          ? new Date(url.searchParams.get('start_date')!)
+          : undefined,
+        end_date: url.searchParams.get('end_date')
+          ? new Date(url.searchParams.get('end_date')!)
+          : undefined,
       };
       const attendance = await attendanceService.list(env, input);
       return successResponse(attendance);
@@ -80,12 +86,40 @@ export function registerAttendanceRoutes(router: Router): void {
       const input: attendanceService.ListAttendanceInput = {
         branch_id: url.searchParams.get('branch_id') || undefined,
         user_id: url.searchParams.get('user_id') || undefined,
+        start_date: url.searchParams.get('start_date')
+          ? new Date(url.searchParams.get('start_date')!)
+          : undefined,
+        end_date: url.searchParams.get('end_date')
+          ? new Date(url.searchParams.get('end_date')!)
+          : undefined,
       };
       const reports = await attendanceService.getReports(env, input);
       return successResponse(reports);
     } catch (error) {
       console.error('Error generating attendance reports:', error);
       return ErrorResponses.internalError('Failed to generate reports');
+    }
+  }));
+
+  // Adjust attendance record (manager only)
+  router.put('/api/attendance/:id/adjust', requirePermission('attendance:write')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
+    try {
+      const body: any = await request.json();
+      const input: attendanceService.AdjustAttendanceInput = {
+        attendance_id: params!.id,
+        check_in_time: new Date(body.check_in_time),
+        check_out_time: body.check_out_time ? new Date(body.check_out_time) : undefined,
+        status: body.status,
+        notes: body.notes,
+      };
+      const attendance = await attendanceService.adjust(env, input);
+      return successResponse(attendance);
+    } catch (error) {
+      console.error('Error adjusting attendance:', error);
+      if (error instanceof Error) {
+        return ErrorResponses.badRequest(error.message);
+      }
+      return ErrorResponses.internalError('Failed to adjust attendance');
     }
   }));
 }

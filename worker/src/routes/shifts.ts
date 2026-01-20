@@ -7,11 +7,60 @@
 
 import { Router } from '../router';
 import { Env } from '../types/env';
-import { successResponse, createdResponse, ErrorResponses } from '../utils/response';
+import { successResponse, createdResponse, noContentResponse, ErrorResponses } from '../utils/response';
 import { AuthenticatedRequest, requirePermission, auditLog } from '../middleware';
 import * as shiftService from '../services/shifts';
+import * as expenseService from '../services/expenses';
 
 export function registerShiftRoutes(router: Router): void {
+  // List shifts
+  router.post('/api/shifts', requirePermission('shifts:read')(async (request: AuthenticatedRequest, env: Env) => {
+    try {
+      const body: any = await request.json();
+      const filters = body?.filters ?? {};
+      const shifts = await shiftService.listShifts(env, {
+        branch_id: typeof filters.branch_id === 'string' ? filters.branch_id : undefined,
+        status: typeof filters.status === 'string' ? filters.status : undefined,
+        date_from: filters.date_from ? new Date(filters.date_from) : undefined,
+        date_to: filters.date_to ? new Date(filters.date_to) : undefined,
+        page: typeof filters.page === 'number' ? filters.page : undefined,
+        limit: typeof filters.limit === 'number' ? filters.limit : undefined,
+      });
+      return successResponse(shifts);
+    } catch (error) {
+      console.error('Error listing shifts:', error);
+      return ErrorResponses.databaseError('Failed to list shifts');
+    }
+  }));
+
+  // Get shift by ID
+  router.get('/api/shifts/:id', requirePermission('shifts:read')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
+    try {
+      const shift = await shiftService.getShiftById(env, params!.id);
+      if (!shift) {
+        return ErrorResponses.notFound('Shift');
+      }
+      return successResponse(shift);
+    } catch (error) {
+      console.error('Error getting shift:', error);
+      return ErrorResponses.databaseError('Failed to get shift');
+    }
+  }));
+
+  // Get active shift for branch
+  router.get('/api/shifts/active/:branchId', requirePermission('shifts:read')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
+    try {
+      const shift = await shiftService.getActiveShift(env, params!.branchId);
+      if (!shift) {
+        return ErrorResponses.notFound('Shift');
+      }
+      return successResponse(shift);
+    } catch (error) {
+      console.error('Error getting active shift:', error);
+      return ErrorResponses.databaseError('Failed to get active shift');
+    }
+  }));
+
   // Requirement 16.2: Implement POST /api/shifts/open
   router.post(
     '/api/shifts/open',
@@ -90,6 +139,50 @@ export function registerShiftRoutes(router: Router): void {
             return ErrorResponses.badRequest(error.message);
           }
           return ErrorResponses.internalError('Failed to lock shift');
+        }
+      })
+    )
+  );
+
+  // Add expense to shift
+  router.post(
+    '/api/shifts/:id/expenses',
+    requirePermission('expenses:write')(
+      auditLog('expense', 'create')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
+        try {
+          const body: any = await request.json();
+          if (typeof body?.amount !== 'number' || !body?.category) {
+            return ErrorResponses.badRequest('Invalid expense data');
+          }
+          const expense = await expenseService.create(env, {
+            shift_id: params!.id,
+            amount: Number(body.amount),
+            category: body.category,
+            notes: body.notes ?? '',
+          });
+          return createdResponse(expense);
+        } catch (error) {
+          console.error('Error creating shift expense:', error);
+          return ErrorResponses.databaseError('Failed to create expense');
+        }
+      })
+    )
+  );
+
+  // Delete shift expense
+  router.delete(
+    '/api/shifts/expenses/:expenseId',
+    requirePermission('expenses:write')(
+      auditLog('expense', 'delete')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
+        try {
+          await expenseService.deleteExpense(env, params!.expenseId);
+          return noContentResponse();
+        } catch (error) {
+          console.error('Error deleting shift expense:', error);
+          if (error instanceof Error) {
+            return ErrorResponses.notFound(error.message);
+          }
+          return ErrorResponses.databaseError('Failed to delete expense');
         }
       })
     )

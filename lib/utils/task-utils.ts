@@ -4,7 +4,7 @@
  * Non-server-action utility functions for task management
  */
 
-import type { Task } from '@/db/schema'
+import type { Task } from '@/lib/actions/tasks'
 
 /**
  * Check if task is overdue
@@ -12,6 +12,10 @@ import type { Task } from '@/db/schema'
  */
 export function isTaskOverdue(task: Task): boolean {
   if (task.status === 'completed' || task.status === 'cancelled') {
+    return false
+  }
+
+  if (!task.due_date) {
     return false
   }
   

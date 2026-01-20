@@ -7,7 +7,7 @@
 
 import { Env } from '../types/env';
 import { getDatabase, schema } from '../db';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gte, lte } from 'drizzle-orm';
 
 export interface CheckInInput {
   user_id: string;
@@ -19,8 +19,8 @@ export interface CheckInInput {
  * Checks in a user for the current day.
  * Requirement 18.1: Implement checkIn() method
  */
-export async function checkIn(env: Env, input: CheckInInput) {
-  const db = getDatabase(env);
+export async function checkIn(_env: Env, input: CheckInInput) {
+  const db = getDatabase();
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
@@ -60,8 +60,8 @@ export interface CheckOutInput {
  * Checks out a user for the current day.
  * Requirement 18.1: Implement checkOut() method
  */
-export async function checkOut(env: Env, input: CheckOutInput) {
-  const db = getDatabase(env);
+export async function checkOut(_env: Env, input: CheckOutInput) {
+  const db = getDatabase();
 
   const [entry] = await db.select().from(schema.attendance).where(eq(schema.attendance.id, input.attendance_id));
 
@@ -97,8 +97,8 @@ export interface ListAttendanceInput {
  * Lists attendance records based on filters.
  * Requirement 18.1: Implement list() method
  */
-export async function list(env: Env, input: ListAttendanceInput) {
-  const db = getDatabase(env);
+export async function list(_env: Env, input: ListAttendanceInput) {
+  const db = getDatabase();
   const conditions = [];
 
   if (input.branch_id) {
@@ -107,7 +107,12 @@ export async function list(env: Env, input: ListAttendanceInput) {
   if (input.user_id) {
     conditions.push(eq(schema.attendance.user_id, input.user_id));
   }
-  // Date filtering would be added here
+  if (input.start_date) {
+    conditions.push(gte(schema.attendance.attendance_date, input.start_date));
+  }
+  if (input.end_date) {
+    conditions.push(lte(schema.attendance.attendance_date, input.end_date));
+  }
 
   return db.select().from(schema.attendance).where(and(...conditions));
 }
@@ -116,15 +121,59 @@ export async function list(env: Env, input: ListAttendanceInput) {
  * Generates attendance reports.
  * Requirement 18.1: Implement getReports() method
  */
-export async function getReports(env: Env, input: ListAttendanceInput) {
-  const records = await list(env, input);
+export async function getReports(_env: Env, input: ListAttendanceInput) {
+  const records = await list(_env, input);
 
   const totalHours = records.reduce((sum, record) => sum + (record.work_hours || 0), 0);
-  const summary = {
-    total_records: records.length,
-    total_hours_worked: totalHours,
-    // More detailed reporting logic would be added here
-  };
+  const totalDays = records.length;
+  const presentDays = records.filter((r) => r.status === 'present').length;
+  const lateDays = records.filter((r) => r.status === 'late').length;
+  const halfDays = records.filter((r) => r.status === 'half_day').length;
+  const absentDays = records.filter((r) => r.status === 'absent').length;
+  const averageHours = totalDays > 0 ? totalHours / totalDays : 0;
 
-  return summary;
+  return {
+    total_days: totalDays,
+    present_days: presentDays,
+    late_days: lateDays,
+    half_days: halfDays,
+    absent_days: absentDays,
+    total_work_hours: totalHours,
+    average_work_hours: Number(averageHours.toFixed(2)),
+  };
+}
+
+export interface AdjustAttendanceInput {
+  attendance_id: string;
+  check_in_time: Date;
+  check_out_time?: Date;
+  status: 'present' | 'absent' | 'late' | 'half_day';
+  notes?: string;
+}
+
+export async function adjust(_env: Env, input: AdjustAttendanceInput) {
+  const db = getDatabase();
+
+  const workHours = input.check_out_time
+    ? (input.check_out_time.getTime() - input.check_in_time.getTime()) / (1000 * 60 * 60)
+    : undefined;
+
+  const [updated] = await db
+    .update(schema.attendance)
+    .set({
+      check_in_time: input.check_in_time,
+      check_out_time: input.check_out_time,
+      work_hours: workHours,
+      status: input.status,
+      notes: input.notes,
+      updated_at: new Date(),
+    })
+    .where(eq(schema.attendance.id, input.attendance_id))
+    .returning();
+
+  if (!updated) {
+    throw new Error('Attendance record not found.');
+  }
+
+  return updated;
 }

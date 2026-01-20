@@ -1,14 +1,18 @@
 import { Suspense } from 'react'
-import { getProducts } from '@/lib/actions/products'
-import { getCategories } from '@/lib/actions/categories'
+import { api } from '@/lib/api-client'
 import { ProductList } from '@/components/products/product-list'
 import { Button } from '@/components/ui/button'
 import { Plus, Upload } from 'lucide-react'
 import Link from 'next/link'
 
 export default async function ProductsPage() {
-  const products = await getProducts()
-  const categories = await getCategories()
+  // Fetch products and categories from Worker API instead of Server Actions
+  const [productsResponse, categoriesResponse] = await Promise.all([
+    api.get('/api/products'),
+    api.get('/api/categories')
+  ])
+  const products = productsResponse.data || productsResponse.products || []
+  const categories = categoriesResponse.data || categoriesResponse.categories || []
 
   return (
     <div className="container mx-auto py-6 space-y-6">

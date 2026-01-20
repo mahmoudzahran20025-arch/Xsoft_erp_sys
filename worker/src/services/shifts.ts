@@ -7,7 +7,7 @@
 
 import { Env } from '../types/env';
 import { getDatabase, schema } from '../db';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gte, lte, desc } from 'drizzle-orm';
 
 export interface OpenShiftInput {
   branch_id: string;
@@ -20,8 +20,8 @@ export interface OpenShiftInput {
  * Requirement 16.1: Implement openShift() method
  * Requirement 16.5: Prevent overlapping shifts per branch
  */
-export async function openShift(env: Env, input: OpenShiftInput) {
-  const db = getDatabase(env);
+export async function openShift(_env: Env, input: OpenShiftInput) {
+  const db = getDatabase();
 
   // Check for existing open shifts in the same branch
   const existingOpenShift = await db.select().from(schema.shifts).where(
@@ -53,12 +53,21 @@ export interface CloseShiftInput {
   notes?: string;
 }
 
+export interface ShiftFilters {
+  branch_id?: string;
+  date_from?: Date;
+  date_to?: Date;
+  status?: 'open' | 'closed' | 'locked';
+  page?: number;
+  limit?: number;
+}
+
 /**
  * Closes an open shift.
  * Requirement 16.1: Implement closeShift() method
  */
-export async function closeShift(env: Env, input: CloseShiftInput) {
-  const db = getDatabase(env);
+export async function closeShift(_env: Env, input: CloseShiftInput) {
+  const db = getDatabase();
 
   const [shift] = await db.select().from(schema.shifts).where(eq(schema.shifts.id, input.shift_id));
 
@@ -84,8 +93,8 @@ export async function closeShift(env: Env, input: CloseShiftInput) {
  * Gets a summary of a shift, including sales and expenses.
  * Requirement 16.1: Implement getShiftSummary() method
  */
-export async function getShiftSummary(env: Env, shiftId: string) {
-  const db = getDatabase(env);
+export async function getShiftSummary(_env: Env, shiftId: string) {
+  const db = getDatabase();
 
   const [shift] = await db.select().from(schema.shifts).where(eq(schema.shifts.id, shiftId));
 
@@ -123,8 +132,8 @@ export async function getShiftSummary(env: Env, shiftId: string) {
  * Locks a closed shift to prevent further modification.
  * Requirement 16.1: Implement lockShift() method
  */
-export async function lockShift(env: Env, shiftId: string) {
-  const db = getDatabase(env);
+export async function lockShift(_env: Env, shiftId: string) {
+  const db = getDatabase();
 
   const [shift] = await db.select().from(schema.shifts).where(eq(schema.shifts.id, shiftId));
 
@@ -141,4 +150,69 @@ export async function lockShift(env: Env, shiftId: string) {
   }).where(eq(schema.shifts.id, shiftId)).returning();
 
   return lockedShift;
+}
+
+/**
+ * List shifts with filters
+ */
+export async function listShifts(_env: Env, filters: ShiftFilters = {}) {
+  const db = getDatabase();
+  const conditions = [] as any[];
+
+  if (filters.branch_id) {
+    conditions.push(eq(schema.shifts.branch_id, filters.branch_id));
+  }
+  if (filters.status) {
+    conditions.push(eq(schema.shifts.status, filters.status));
+  }
+  if (filters.date_from) {
+    conditions.push(gte(schema.shifts.open_time, filters.date_from));
+  }
+  if (filters.date_to) {
+    conditions.push(lte(schema.shifts.open_time, filters.date_to));
+  }
+
+  const limit = Math.max(1, Math.min(filters.limit ?? 50, 200));
+  const page = Math.max(1, filters.page ?? 1);
+  const offset = (page - 1) * limit;
+
+  const rows = await db
+    .select()
+    .from(schema.shifts)
+    .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(desc(schema.shifts.open_time))
+    .limit(limit)
+    .offset(offset)
+    .all();
+
+  return rows;
+}
+
+/**
+ * Get shift by ID
+ */
+export async function getShiftById(_env: Env, shiftId: string) {
+  const db = getDatabase();
+  const shift = await db
+    .select()
+    .from(schema.shifts)
+    .where(eq(schema.shifts.id, shiftId))
+    .get();
+
+  return shift || null;
+}
+
+/**
+ * Get active shift for a branch
+ */
+export async function getActiveShift(_env: Env, branchId: string) {
+  const db = getDatabase();
+  const shift = await db
+    .select()
+    .from(schema.shifts)
+    .where(and(eq(schema.shifts.branch_id, branchId), eq(schema.shifts.status, 'open')))
+    .limit(1)
+    .get();
+
+  return shift || null;
 }

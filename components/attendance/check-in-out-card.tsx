@@ -30,13 +30,8 @@ export function CheckInOutCard({
   const handleCheckIn = async () => {
     setIsLoading(true)
     try {
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
-
       const result = await checkIn({
-        user_id: userId,
         branch_id: branchId,
-        attendance_date: today,
         notes: notes || undefined,
       })
 
@@ -59,7 +54,7 @@ export function CheckInOutCard({
 
     setIsLoading(true)
     try {
-      const result = await checkOut(todayAttendance.id)
+      const result = await checkOut(todayAttendance.id, notes || undefined)
 
       if (result.success) {
         toast.success('Checked out successfully')

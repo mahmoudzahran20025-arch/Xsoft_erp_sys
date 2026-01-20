@@ -1,9 +1,7 @@
 import { Suspense } from 'react'
-import { auth } from '@clerk/nextjs/server'
 import { redirect } from 'next/navigation'
-import { db } from '@/lib/db'
-import { users, branches } from '@/db/schema'
-import { eq } from 'drizzle-orm'
+import { api } from '@/lib/api-client'
+import { getCurrentUser } from '@/lib/auth'
 import { TasksView } from './tasks-view'
 
 export const metadata = {
@@ -12,15 +10,7 @@ export const metadata = {
 }
 
 async function getUser() {
-  const { userId } = await auth()
-  if (!userId) {
-    redirect('/sign-in')
-  }
-
-  const user = await db.query.users.findFirst({
-    where: eq(users.clerk_id, userId),
-  })
-
+  const user = await getCurrentUser()
   if (!user) {
     redirect('/sign-in')
   }
@@ -29,14 +19,17 @@ async function getUser() {
 }
 
 async function getUsersAndBranches() {
-  const [allUsers, allBranches] = await Promise.all([
-    db.select().from(users).where(eq(users.active, true)),
-    db.select().from(branches).where(eq(branches.status, 'active')),
+  const [usersResponse, branchesResponse] = await Promise.all([
+    api.get('/api/users'),
+    api.get('/api/branches'),
   ])
 
+  const users = (usersResponse as any).data || (usersResponse as any).users || []
+  const branches = (branchesResponse as any).data || (branchesResponse as any).branches || []
+
   return {
-    users: allUsers.map((u) => ({ id: u.id, full_name: u.full_name })),
-    branches: allBranches.map((b) => ({ id: b.id, name: b.name })),
+    users: users.map((u: any) => ({ id: u.id, full_name: u.full_name })),
+    branches: branches.map((b: any) => ({ id: b.id, name: b.name })),
   }
 }
 

@@ -37,15 +37,14 @@ import type { Task } from '@/db/schema'
 
 const taskFormSchema = z.object({
   title: z.string().min(1, 'Title is required'),
-  description: z.string().min(1, 'Description is required'),
-  assigned_to: z.string().min(1, 'Assigned user is required'),
+  description: z.string().optional(),
+  assigned_to: z.string().optional(),
   branch_id: z.string().min(1, 'Branch is required'),
-  due_date: z.string().min(1, 'Due date is required'),
-  priority: z.enum(['low', 'medium', 'high']).default('medium'),
+  due_date: z.string().optional(),
+  priority: z.enum(['low', 'medium', 'high', 'urgent']).default('medium'),
   status: z
     .enum(['pending', 'in_progress', 'completed', 'cancelled'])
     .default('pending'),
-  notes: z.string().optional(),
 })
 
 type TaskFormValues = z.infer<typeof taskFormSchema>
@@ -74,13 +73,14 @@ export function TaskForm({
     defaultValues: task
       ? {
           title: task.title,
-          description: task.description,
-          assigned_to: task.assigned_to,
+          description: task.description || '',
+          assigned_to: task.assigned_to || '',
           branch_id: task.branch_id,
-          due_date: new Date(task.due_date).toISOString().split('T')[0],
+          due_date: task.due_date
+            ? new Date(task.due_date).toISOString().split('T')[0]
+            : '',
           priority: task.priority,
           status: task.status,
-          notes: task.notes || '',
         }
       : {
           title: '',
@@ -90,7 +90,6 @@ export function TaskForm({
           due_date: '',
           priority: 'medium',
           status: 'pending',
-          notes: '',
         },
   })
 
@@ -98,13 +97,14 @@ export function TaskForm({
     if (task) {
       form.reset({
         title: task.title,
-        description: task.description,
-        assigned_to: task.assigned_to,
+        description: task.description || '',
+        assigned_to: task.assigned_to || '',
         branch_id: task.branch_id,
-        due_date: new Date(task.due_date).toISOString().split('T')[0],
+        due_date: task.due_date
+          ? new Date(task.due_date).toISOString().split('T')[0]
+          : '',
         priority: task.priority,
         status: task.status,
-        notes: task.notes || '',
       })
     } else {
       form.reset({
@@ -115,7 +115,6 @@ export function TaskForm({
         due_date: '',
         priority: 'medium',
         status: 'pending',
-        notes: '',
       })
     }
   }, [task, form])
@@ -125,7 +124,9 @@ export function TaskForm({
     try {
       const taskData = {
         ...data,
-        due_date: new Date(data.due_date),
+        due_date: data.due_date ? new Date(data.due_date) : undefined,
+        assigned_to: data.assigned_to || undefined,
+        description: data.description || undefined,
       }
 
       if (task) {

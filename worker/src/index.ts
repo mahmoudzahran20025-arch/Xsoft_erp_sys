@@ -8,7 +8,7 @@
 import { Env } from './types/env';
 import { Router } from './router';
 import { successResponse, ErrorResponses } from './utils/response';
-import { getDatabase, schema } from './db';
+import { getDbInstance, schema } from './db';
 import { corsMiddleware, errorHandler } from './middleware';
 import { registerBranchRoutes } from './routes/branches';
 import { registerProductRoutes } from './routes/products';
@@ -22,6 +22,10 @@ import { registerShiftRoutes } from './routes/shifts';
 import { registerExpenseRoutes } from './routes/expenses';
 import { registerAttendanceRoutes } from './routes/attendance';
 import { registerPayrollRoutes } from './routes/payroll';
+import { registerTaskRoutes } from './routes/tasks';
+import { registerEmployeeTaskEntryRoutes } from './routes/employee-task-entries';
+import { registerUserRoutes } from './routes/users';
+import { registerSnapshotRoutes } from './routes/snapshots';
 
 // Create router instance
 const router = new Router();
@@ -39,12 +43,16 @@ registerShiftRoutes(router);
 registerExpenseRoutes(router);
 registerAttendanceRoutes(router);
 registerPayrollRoutes(router);
+registerTaskRoutes(router);
+registerEmployeeTaskEntryRoutes(router);
+registerUserRoutes(router);
+registerSnapshotRoutes(router);
 
 // Health check endpoint (public, no auth required)
-router.get('/health', async (_request: Request, env: Env) => {
+router.get('/health', async (_request: Request, _env: Env) => {
   try {
     // Test database connection
-    const db = getDatabase(env);
+    const db = getDbInstance();
     
     // Simple query to verify DB connection works
     // We'll just try to access the database - if it fails, it will throw

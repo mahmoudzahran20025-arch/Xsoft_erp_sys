@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Plus, Trash2 } from 'lucide-react'
-import { Textarea } from '@/components/ui/textarea'
+import { clientApi } from '@/lib/client-api'
 
 interface DocumentItemsStepProps {
   data: any
@@ -17,19 +17,16 @@ interface DocumentItemsStepProps {
 
 export function DocumentItemsStep({ data, onChange, errors }: DocumentItemsStepProps) {
   const [products, setProducts] = React.useState<Array<{ id: string; name: string; code: string; unit: string; cost_price: number }>>([])
-  const [loading, setLoading] = React.useState(true)
 
   React.useEffect(() => {
     // Fetch products
-    fetch('/api/products')
-      .then((res) => res.json())
-      .then((data) => {
-        setProducts(data.products || [])
-        setLoading(false)
+    clientApi.get('/api/products')
+      .then((response) => {
+        const products = response.data || response.products || []
+        setProducts(products)
       })
       .catch((error) => {
         console.error('Error fetching products:', error)
-        setLoading(false)
       })
   }, [])
 
@@ -111,7 +108,6 @@ export function DocumentItemsStep({ data, onChange, errors }: DocumentItemsStepP
             </TableHeader>
             <TableBody>
               {items.map((item: any, index: number) => {
-                const product = products.find(p => p.id === item.product_id)
                 const total = item.quantity * item.unit_price
                 
                 return (

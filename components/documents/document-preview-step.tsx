@@ -6,6 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge'
 import { format } from 'date-fns'
 import { ArrowLeftRight, RotateCcw, Trash2 } from 'lucide-react'
+import { clientApi } from '@/lib/client-api'
 
 interface DocumentPreviewStepProps {
   data: any
@@ -20,8 +21,8 @@ export function DocumentPreviewStep({ data }: DocumentPreviewStepProps) {
   React.useEffect(() => {
     // Fetch branches and products for display
     Promise.all([
-      fetch('/api/branches').then(res => res.json()),
-      fetch('/api/products').then(res => res.json()),
+      clientApi.get('/api/branches'),
+      clientApi.get('/api/products'),
     ]).then(([branchesData, productsData]) => {
       const branchMap: Record<string, any> = {}
       branchesData.branches?.forEach((b: any) => {

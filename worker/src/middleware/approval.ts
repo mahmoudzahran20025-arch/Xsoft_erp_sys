@@ -26,7 +26,7 @@ export function preventApprovedModification(_entityType: string) {
         return handler(request, env, params);
       }
 
-      const db = getDatabase(env);
+      const db = getDatabase();
       // This is a simplified example. A real implementation would need a way
       // to dynamically select the correct table based on entityType.
       const table = schema.documents; // Assuming 'documents' for now

@@ -6,9 +6,7 @@
  */
 
 import { auth } from '@clerk/nextjs/server'
-import { db } from '@/lib/db'
-import { users } from '@/db/schema'
-import { eq } from 'drizzle-orm'
+import { api } from '@/lib/api-client'
 import {
   AuthenticationError,
   AuthorizationError,
@@ -27,15 +25,14 @@ export async function getAuthenticatedUser() {
     throw new AuthenticationError('You must be logged in to perform this action')
   }
 
-  const user = await db.query.users.findFirst({
-    where: eq(users.clerk_id, userId),
-  })
+  const response = await api.get('/api/users/me')
+  const user = (response as any).data || (response as any).user
 
   if (!user) {
     throw new AuthenticationError('User not found in database')
   }
 
-  if (!user.active) {
+  if (!user || !user.active) {
     throw new AuthorizationError('Your account has been deactivated')
   }
 

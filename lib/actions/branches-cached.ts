@@ -1,7 +1,7 @@
 'use server'
 
-import { db } from '@/lib/db'
-import { branches, type Branch } from '@/db/schema'
+import { api } from '@/lib/api-client'
+import type { Branch } from '@/db/schema'
 import { auth } from '@clerk/nextjs/server'
 import { withCache, cacheKeys, dbCache } from '@/lib/cache/db-cache'
 import { revalidatePath } from 'next/cache'
@@ -22,8 +22,8 @@ export async function getBranchesCached(): Promise<Branch[]> {
   return withCache(
     cacheKeys.branchList(),
     async () => {
-      const allBranches = await db.select().from(branches).orderBy(branches.name)
-      return allBranches
+      const response = await api.get('/api/branches')
+      return (response as any).data || (response as any).branches || []
     },
     15 * 60 * 1000 // 15 minutes
   )

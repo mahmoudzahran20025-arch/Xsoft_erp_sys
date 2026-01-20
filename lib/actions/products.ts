@@ -1,157 +1,105 @@
 'use server'
 
-import { db } from '@/lib/db'
-import {
-  products,
-  inventoryMovements,
-  type Product,
-  type NewProduct,
-} from '@/db/schema'
-import { productSchema } from '@/lib/validation/schemas'
-import { eq, and, count, like, or, desc } from 'drizzle-orm'
+import { api } from '@/lib/api-client'
 import { auth } from '@clerk/nextjs/server'
 import { revalidatePath } from 'next/cache'
-import { createAuditLog } from './audit'
 
-/**
- * Get all products with optional search and filters
- * Requirements: 3.1
- */
-export async function getProducts(params?: {
-  search?: string
-  category_id?: string
-  active?: boolean
-}): Promise<Product[]> {
-  const { userId } = await auth()
-  if (!userId) {
-    throw new Error('Unauthorized')
-  }
+// ============================================================================
+// Types
+// ============================================================================
 
-  let query = db.select().from(products)
-
-  // Apply filters
-  const conditions = []
-  
-  if (params?.search) {
-    conditions.push(
-      or(
-        like(products.name, `%${params.search}%`),
-        like(products.code, `%${params.search}%`)
-      )
-    )
-  }
-
-  if (params?.category_id) {
-    conditions.push(eq(products.category_id, params.category_id))
-  }
-
-  if (params?.active !== undefined) {
-    conditions.push(eq(products.active, params.active))
-  }
-
-  if (conditions.length > 0) {
-    query = query.where(and(...conditions)) as any
-  }
-
-  const allProducts = await query.orderBy(desc(products.created_at))
-  return allProducts
-}
-
-/**
- * Get a single product by ID
- * Requirements: 3.1
- */
-export async function getProductById(id: string): Promise<Product | null> {
-  const { userId } = await auth()
-  if (!userId) {
-    throw new Error('Unauthorized')
-  }
-
-  const result = await db.select().from(products).where(eq(products.id, id)).limit(1)
-  return result[0] || null
-}
-
-/**
- * Create a new product
- * Requirements: 3.1, 3.2, 3.3, 3.4, 3.5
- */
-export async function createProduct(data: {
+export interface Product {
+  id: string
   code: string
   name: string
+  description?: string
   category_id: string
-  product_type?: 'physical' | 'service' | 'composite'
   unit: string
   cost_price: number
   selling_price: number
+  reorder_point: number
+  current_stock: number
+  status: 'active' | 'inactive'
+  created_at: string
+  updated_at: string
+}
+
+export interface CreateProductData {
+  code: string
+  name: string
+  description?: string
+  category_id: string
+  unit: string
+  cost_price: number
+  selling_price: number
+  reorder_point: number
+  status?: 'active' | 'inactive'
+}
+
+export interface UpdateProductData {
+  code?: string
+  name?: string
+  description?: string
+  category_id?: string
+  unit?: string
+  cost_price?: number
+  selling_price?: number
   reorder_point?: number
-  tracking_method?: 'perpetual' | 'periodic'
-  active?: boolean
-}): Promise<{ success: boolean; data?: Product; error?: string }> {
+  status?: 'active' | 'inactive'
+}
+
+export interface ProductFilters {
+  search?: string
+  category_id?: string
+  status?: 'active' | 'inactive'
+  low_stock?: boolean
+  page?: number
+  limit?: number
+}
+
+// ============================================================================
+// Product Functions
+// ============================================================================
+
+/**
+ * Get all products with optional filters
+ */
+export async function getProducts(
+  filters: ProductFilters = {}
+): Promise<{ success: boolean; data?: Product[]; error?: string }> {
   try {
     const { userId } = await auth()
     if (!userId) {
       return { success: false, error: 'Unauthorized' }
     }
 
-    // Validate input
-    const validated = productSchema.parse(data)
+    const params = new URLSearchParams()
+    if (filters.page) params.set('page', String(filters.page))
+    if (filters.limit) params.set('limit', String(filters.limit))
+    if (filters.category_id) params.set('category_id', filters.category_id)
+    const query = params.toString()
 
-    // Check for unique code (Requirement 3.2)
-    const existing = await db
-      .select()
-      .from(products)
-      .where(eq(products.code, validated.code))
-      .limit(1)
+    const response = await api.get(`/api/products${query ? `?${query}` : ''}`)
 
-    if (existing.length > 0) {
-      return { success: false, error: 'Product code already exists' }
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to fetch products')
     }
 
-    // Create product with defaults (Requirements 3.3, 3.4, 3.5)
-    const newProduct: NewProduct = {
-      code: validated.code,
-      name: validated.name,
-      category_id: validated.category_id,
-      product_type: validated.product_type || 'physical',
-      unit: validated.unit,
-      cost_price: validated.cost_price,
-      selling_price: validated.selling_price,
-      reorder_point: validated.reorder_point || 0,
-      tracking_method: validated.tracking_method || 'perpetual',
-      active: validated.active !== undefined ? validated.active : true,
-    }
-
-    const result = await db.insert(products).values(newProduct).returning()
-
-    revalidatePath('/dashboard/products')
-    return { success: true, data: result[0] }
+    return { success: true, data: response.data }
   } catch (error) {
-    console.error('Error creating product:', error)
-    if (error instanceof Error) {
-      return { success: false, error: error.message }
+    console.error('Error fetching products:', error)
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to fetch products',
     }
-    return { success: false, error: 'Failed to create product' }
   }
 }
 
 /**
- * Update an existing product
- * Requirements: 3.8 - Record price changes in audit log
+ * Get product by ID
  */
-export async function updateProduct(
-  id: string,
-  data: Partial<{
-    code: string
-    name: string
-    category_id: string
-    product_type: 'physical' | 'service' | 'composite'
-    unit: string
-    cost_price: number
-    selling_price: number
-    reorder_point: number
-    tracking_method: 'perpetual' | 'periodic'
-    active: boolean
-  }>
+export async function getProductById(
+  productId: string
 ): Promise<{ success: boolean; data?: Product; error?: string }> {
   try {
     const { userId } = await auth()
@@ -159,82 +107,88 @@ export async function updateProduct(
       return { success: false, error: 'Unauthorized' }
     }
 
-    // Check if product exists
-    const existing = await getProductById(id)
-    if (!existing) {
-      return { success: false, error: 'Product not found' }
+    const response = await api.get(`/api/products/${productId}`)
+
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to fetch product')
     }
 
-    // If code is being updated, check for uniqueness
-    if (data.code && data.code !== existing.code) {
-      const codeExists = await db
-        .select()
-        .from(products)
-        .where(and(eq(products.code, data.code), eq(products.id, id)))
-        .limit(1)
-
-      if (codeExists.length > 0) {
-        return { success: false, error: 'Product code already exists' }
-      }
-    }
-
-    // Validate input
-    const validated = productSchema.partial().parse(data)
-
-    // Check if price changed for audit log (Requirement 3.8)
-    const priceChanged =
-      (validated.cost_price !== undefined &&
-        validated.cost_price !== existing.cost_price) ||
-      (validated.selling_price !== undefined &&
-        validated.selling_price !== existing.selling_price)
-
-    // Update product
-    const result = await db
-      .update(products)
-      .set({
-        ...validated,
-        updated_at: new Date(),
-      })
-      .where(eq(products.id, id))
-      .returning()
-
-    // Create audit log for price changes (Requirement 3.8)
-    if (priceChanged && userId) {
-      await createAuditLog(
-        userId,
-        'update',
-        'product',
-        id,
-        {
-          old_value: {
-            cost_price: existing.cost_price,
-            selling_price: existing.selling_price,
-          },
-          new_value: {
-            cost_price: validated.cost_price || existing.cost_price,
-            selling_price: validated.selling_price || existing.selling_price,
-          },
-        }
-      )
-    }
-
-    revalidatePath('/dashboard/products')
-    return { success: true, data: result[0] }
+    return { success: true, data: response.data }
   } catch (error) {
-    console.error('Error updating product:', error)
-    if (error instanceof Error) {
-      return { success: false, error: error.message }
+    console.error('Error fetching product:', error)
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to fetch product',
     }
-    return { success: false, error: 'Failed to update product' }
   }
 }
 
 /**
- * Delete a product
- * Requirements: 3.9 - Prevent deletion of products with inventory movements
+ * Create new product
+ */
+export async function createProduct(
+  data: CreateProductData
+): Promise<{ success: boolean; data?: Product; error?: string }> {
+  try {
+    const { userId } = await auth()
+    if (!userId) {
+      return { success: false, error: 'Unauthorized' }
+    }
+
+    const response = await api.post('/api/products', data)
+
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to create product')
+    }
+
+    revalidatePath('/dashboard/products')
+
+    return { success: true, data: response.data }
+  } catch (error) {
+    console.error('Error creating product:', error)
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to create product',
+    }
+  }
+}
+
+/**
+ * Update product
+ */
+export async function updateProduct(
+  productId: string,
+  data: UpdateProductData
+): Promise<{ success: boolean; data?: Product; error?: string }> {
+  try {
+    const { userId } = await auth()
+    if (!userId) {
+      return { success: false, error: 'Unauthorized' }
+    }
+
+    const response = await api.put(`/api/products/${productId}`, data)
+
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to update product')
+    }
+
+    revalidatePath('/dashboard/products')
+
+    return { success: true, data: response.data }
+  } catch (error) {
+    console.error('Error updating product:', error)
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to update product',
+    }
+  }
+}
+
+/**
+ * Delete product
  */
 export async function deleteProduct(
-  id: string
+  productId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const { userId } = await auth()
@@ -242,103 +196,58 @@ export async function deleteProduct(
       return { success: false, error: 'Unauthorized' }
     }
 
-    // Check if product exists
-    const existing = await getProductById(id)
-    if (!existing) {
-      return { success: false, error: 'Product not found' }
+    const response = await api.delete(`/api/products/${productId}`)
+
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to delete product')
     }
-
-    // Check for associated inventory movements (Requirement 3.9)
-    const movementCount = await db
-      .select({ count: count() })
-      .from(inventoryMovements)
-      .where(eq(inventoryMovements.product_id, id))
-
-    if (movementCount[0].count > 0) {
-      return {
-        success: false,
-        error: 'Cannot delete product with inventory movements',
-      }
-    }
-
-    // Delete product
-    await db.delete(products).where(eq(products.id, id))
 
     revalidatePath('/dashboard/products')
+
     return { success: true }
   } catch (error) {
     console.error('Error deleting product:', error)
-    if (error instanceof Error) {
-      return { success: false, error: error.message }
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to delete product',
     }
-    return { success: false, error: 'Failed to delete product' }
   }
 }
 
 /**
- * Get active products for selection
+ * Update product stock
  */
-export async function getActiveProducts(): Promise<Product[]> {
-  const { userId } = await auth()
-  if (!userId) {
-    throw new Error('Unauthorized')
-  }
-
-  const activeProducts = await db
-    .select()
-    .from(products)
-    .where(eq(products.active, true))
-    .orderBy(products.name)
-
-  return activeProducts
-}
-
-/**
- * Import products from CSV data
- * Requirements: 3.1
- */
-export async function importProducts(
-  csvData: Array<{
-    code: string
-    name: string
-    category_id: string
-    unit: string
-    cost_price: number
-    selling_price: number
-    product_type?: 'physical' | 'service' | 'composite'
-    reorder_point?: number
-  }>
-): Promise<{ success: boolean; imported: number; errors: string[] }> {
+export async function updateProductStock(
+  productId: string,
+  quantity: number,
+  type: 'add' | 'subtract',
+  reason?: string
+): Promise<{ success: boolean; error?: string }> {
   try {
     const { userId } = await auth()
     if (!userId) {
-      throw new Error('Unauthorized')
+      return { success: false, error: 'Unauthorized' }
     }
 
-    let imported = 0
-    const errors: string[] = []
+    const response = await api.post(`/api/products/${productId}/stock`, {
+      quantity,
+      type,
+      reason,
+    })
 
-    for (const row of csvData) {
-      try {
-        const result = await createProduct(row)
-        if (result.success) {
-          imported++
-        } else {
-          errors.push(`${row.code}: ${result.error}`)
-        }
-      } catch (error) {
-        errors.push(`${row.code}: ${error instanceof Error ? error.message : 'Unknown error'}`)
-      }
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to update product stock')
     }
 
     revalidatePath('/dashboard/products')
-    return { success: true, imported, errors }
+    revalidatePath('/dashboard/inventory')
+
+    return { success: true }
   } catch (error) {
-    console.error('Error importing products:', error)
+    console.error('Error updating product stock:', error)
     return {
       success: false,
-      imported: 0,
-      errors: [error instanceof Error ? error.message : 'Import failed'],
+      error: error instanceof Error ? error.message : 'Failed to update product stock',
     }
   }
 }

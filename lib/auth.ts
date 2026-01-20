@@ -1,8 +1,7 @@
 import { auth, currentUser } from '@clerk/nextjs/server'
 import { redirect } from 'next/navigation'
-import { eq } from 'drizzle-orm'
-import { getDb } from '@/lib/db'
-import { users, type User } from '@/db/schema'
+import { api } from '@/lib/api-client'
+import type { User } from '@/db/schema'
 import { ROLE_PERMISSIONS, type UserRole, isValidRole, getRolePermissions } from './auth-constants'
 
 // Re-export for backward compatibility
@@ -27,19 +26,14 @@ export async function getCurrentClerkUser() {
  * This includes role and branch information
  * Requirements: 1.2, 1.3
  */
-export async function getCurrentUser(db: ReturnType<typeof getDb>): Promise<User | null> {
+export async function getCurrentUser(): Promise<User | null> {
   const clerkUser = await getCurrentClerkUser()
   if (!clerkUser) {
     return null
   }
 
-  const [user] = await db
-    .select()
-    .from(users)
-    .where(eq(users.clerk_id, clerkUser.id))
-    .limit(1)
-
-  return user || null
+  const response = await api.get('/api/users/me')
+  return (response as any).data || (response as any).user || null
 }
 
 /**
@@ -59,11 +53,10 @@ export async function requireAuth() {
  * Requirements: 1.7, 1.8, 1.9, 1.10
  */
 export async function requireRole(
-  db: ReturnType<typeof getDb>,
   allowedRoles: UserRole[]
 ): Promise<User> {
   await requireAuth()
-  const user = await getCurrentUser(db)
+  const user = await getCurrentUser()
 
   if (!user) {
     redirect('/sign-in')
@@ -81,10 +74,9 @@ export async function requireRole(
  * Requirements: 1.7, 1.8, 1.9, 1.10
  */
 export async function hasPermission(
-  db: ReturnType<typeof getDb>,
   permission: string
 ): Promise<boolean> {
-  const user = await getCurrentUser(db)
+  const user = await getCurrentUser()
   if (!user) {
     return false
   }
@@ -98,10 +90,9 @@ export async function hasPermission(
  * Requirements: 1.7, 1.8, 1.9, 1.10
  */
 export async function requirePermission(
-  db: ReturnType<typeof getDb>,
   permission: string
 ): Promise<User> {
-  const user = await getCurrentUser(db)
+  const user = await getCurrentUser()
   if (!user) {
     redirect('/sign-in')
   }
@@ -120,10 +111,9 @@ export async function requirePermission(
  * Cashiers and Staff can only access their assigned branch
  */
 export async function canAccessBranch(
-  db: ReturnType<typeof getDb>,
   branchId: string
 ): Promise<boolean> {
-  const user = await getCurrentUser(db)
+  const user = await getCurrentUser()
   if (!user) {
     return false
   }

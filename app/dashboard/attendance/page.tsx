@@ -1,9 +1,6 @@
 import { Suspense } from 'react'
-import { auth } from '@clerk/nextjs/server'
 import { redirect } from 'next/navigation'
-import { db } from '@/lib/db'
-import { users } from '@/db/schema'
-import { eq } from 'drizzle-orm'
+import { getCurrentUser } from '@/lib/auth'
 import { AttendanceView } from './attendance-view'
 
 export const metadata = {
@@ -12,15 +9,7 @@ export const metadata = {
 }
 
 async function getUser() {
-  const { userId } = await auth()
-  if (!userId) {
-    redirect('/sign-in')
-  }
-
-  const user = await db.query.users.findFirst({
-    where: eq(users.clerk_id, userId),
-  })
-
+  const user = await getCurrentUser()
   if (!user) {
     redirect('/sign-in')
   }

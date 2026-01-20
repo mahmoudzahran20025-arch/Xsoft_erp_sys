@@ -37,6 +37,24 @@ export interface SalesReport {
 }
 
 /**
+ * Variance report data
+ */
+export interface VarianceReportItem {
+  snapshot_date: string;
+  branch_id: string;
+  branch_name: string;
+  product_id: string;
+  product_code: string;
+  product_name: string;
+  morning_count: number;
+  evening_count: number;
+  expected_closing: number;
+  actual_closing: number;
+  variance: number;
+  variance_percentage: number;
+}
+
+/**
  * Inventory report data
  */
 export interface InventoryReport {
@@ -94,14 +112,14 @@ export interface DashboardMetrics {
  * Get sales report with date range filtering
  */
 export async function getSalesReport(
-  env: Env,
+  _env: Env,
   options: {
     start_date?: Date;
     end_date?: Date;
     branch_id?: string;
   } = {}
 ): Promise<SalesReport> {
-  const db = getDatabase(env);
+  const db = getDatabase();
   
   // Build where conditions
   const conditions = [];
@@ -222,12 +240,12 @@ export async function getSalesReport(
  * Get inventory report
  */
 export async function getInventoryReport(
-  env: Env,
+  _env: Env,
   options: {
     branch_id?: string;
   } = {}
 ): Promise<InventoryReport> {
-  const db = getDatabase(env);
+  const db = getDatabase();
   
   // Get total products
   const totalProductsResult = await db
@@ -427,15 +445,80 @@ export async function getInventoryReport(
 }
 
 /**
+ * Get variance report based on daily inventory snapshots
+ */
+export async function getVarianceReport(
+  _env: Env,
+  options: {
+    branch_id?: string;
+    product_id?: string;
+    start_date?: Date;
+    end_date?: Date;
+  } = {}
+): Promise<VarianceReportItem[]> {
+  const db = getDatabase();
+  const conditions = [] as any[];
+
+  if (options.branch_id) {
+    conditions.push(eq(schema.inventoryDailySnapshots.branch_id, options.branch_id));
+  }
+  if (options.product_id) {
+    conditions.push(eq(schema.inventoryDailySnapshots.product_id, options.product_id));
+  }
+  if (options.start_date) {
+    conditions.push(gte(schema.inventoryDailySnapshots.snapshot_date, options.start_date));
+  }
+  if (options.end_date) {
+    conditions.push(lte(schema.inventoryDailySnapshots.snapshot_date, options.end_date));
+  }
+
+  const rows = await db
+    .select({
+      snapshot_date: schema.inventoryDailySnapshots.snapshot_date,
+      branch_id: schema.inventoryDailySnapshots.branch_id,
+      branch_name: schema.branches.name,
+      product_id: schema.inventoryDailySnapshots.product_id,
+      product_code: schema.products.code,
+      product_name: schema.products.name,
+      morning_count: schema.inventoryDailySnapshots.morning_count,
+      evening_count: schema.inventoryDailySnapshots.evening_count,
+      expected_closing: schema.inventoryDailySnapshots.expected_closing,
+      variance: schema.inventoryDailySnapshots.variance,
+      variance_percentage: schema.inventoryDailySnapshots.variance_percentage,
+    })
+    .from(schema.inventoryDailySnapshots)
+    .leftJoin(schema.products, eq(schema.inventoryDailySnapshots.product_id, schema.products.id))
+    .leftJoin(schema.branches, eq(schema.inventoryDailySnapshots.branch_id, schema.branches.id))
+    .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(desc(schema.inventoryDailySnapshots.snapshot_date))
+    .all();
+
+  return rows.map((row) => ({
+    snapshot_date: new Date(row.snapshot_date).toISOString(),
+    branch_id: row.branch_id,
+    branch_name: row.branch_name || 'Unknown',
+    product_id: row.product_id,
+    product_code: row.product_code || 'Unknown',
+    product_name: row.product_name || 'Unknown',
+    morning_count: Number(row.morning_count ?? 0),
+    evening_count: Number(row.evening_count ?? 0),
+    expected_closing: Number(row.expected_closing ?? 0),
+    actual_closing: Number(row.evening_count ?? 0),
+    variance: Number(row.variance ?? 0),
+    variance_percentage: Number(row.variance_percentage ?? 0),
+  }));
+}
+
+/**
  * Get dashboard metrics
  */
 export async function getDashboardMetrics(
-  env: Env,
+  _env: Env,
   options: {
     branch_id?: string;
   } = {}
 ): Promise<DashboardMetrics> {
-  const db = getDatabase(env);
+  const db = getDatabase();
   
   // Get today's date range
   const today = new Date();

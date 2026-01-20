@@ -138,7 +138,9 @@ export function TaskList({
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-col">
-                    <span>{format(new Date(task.due_date), 'PP')}</span>
+                    <span>
+                      {task.due_date ? format(new Date(task.due_date), 'PP') : '-'}
+                    </span>
                     {overdue && (
                       <span className="text-xs text-destructive font-medium">
                         Overdue

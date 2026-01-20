@@ -5,8 +5,7 @@
  * Requirements: 19.3
  */
 
-import { Env } from '../types/env';
-import { getDatabase, schema } from '../db';
+import type { Env } from '../types/env';
 
 /**
  * Calculates points for a user based on performance, tasks, etc.
@@ -17,9 +16,8 @@ export async function calculatePoints(_env: Env, userId: string, startDate: Date
   // In a real implementation, this would query tasks, performance metrics, etc.
   // For now, it returns a static value for demonstration.
   console.log(`Calculating points for user ${userId} from ${startDate} to ${endDate}`);
-  
-  // Placeholder logic
-  const points = Math.floor(Math.random() * 100); // Random points for demo
 
-  return points;
+  const dayMs = 24 * 60 * 60 * 1000;
+  const days = Math.max(0, Math.floor((endDate.getTime() - startDate.getTime()) / dayMs));
+  return days * 10;
 }

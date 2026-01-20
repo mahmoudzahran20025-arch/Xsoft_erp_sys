@@ -2,7 +2,6 @@
 
 import * as React from 'react'
 import { Label } from '@/components/ui/label'
-import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Calendar } from '@/components/ui/calendar'
@@ -11,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { CalendarIcon } from 'lucide-react'
 import { format } from 'date-fns'
 import { cn } from '@/lib/utils'
+import { clientApi } from '@/lib/client-api'
 
 interface DocumentDetailsStepProps {
   data: any
@@ -20,19 +20,16 @@ interface DocumentDetailsStepProps {
 
 export function DocumentDetailsStep({ data, onChange, errors }: DocumentDetailsStepProps) {
   const [branches, setBranches] = React.useState<Array<{ id: string; name: string; code: string }>>([])
-  const [loading, setLoading] = React.useState(true)
 
   React.useEffect(() => {
     // Fetch branches
-    fetch('/api/branches')
-      .then((res) => res.json())
-      .then((data) => {
-        setBranches(data.branches || [])
-        setLoading(false)
+    clientApi.get('/api/branches')
+      .then((response) => {
+        const branches = response.data || response.branches || []
+        setBranches(branches)
       })
       .catch((error) => {
         console.error('Error fetching branches:', error)
-        setLoading(false)
       })
   }, [])
 

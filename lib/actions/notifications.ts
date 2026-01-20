@@ -1,58 +1,57 @@
 'use server'
 
-import { db } from '@/lib/db'
-import { notifications } from '@/db/schema'
-import { eq, and, desc } from 'drizzle-orm'
-import { notificationSchema } from '@/lib/validation/schemas'
+import { api } from '@/lib/api-client'
 import { auth } from '@clerk/nextjs/server'
 import { revalidatePath } from 'next/cache'
 
-/**
- * Notification Actions
- * Requirements: 11.1, 11.2, 11.3, 11.4, 11.9
- */
+// ============================================================================
+// Types
+// ============================================================================
 
-export type NotificationType =
-  | 'approval_required'
-  | 'variance_alert'
-  | 'low_stock'
-  | 'task_assigned'
-  | 'shift_variance'
-
-export interface CreateNotificationInput {
+export interface Notification {
+  id: string
   user_id: string
-  notification_type: NotificationType
   title: string
   message: string
-  related_entity_type?: string
-  related_entity_id?: string
+  type: 'info' | 'warning' | 'error' | 'success'
+  read: boolean
+  created_at: string
 }
 
+export interface CreateNotificationData {
+  user_id: string
+  title: string
+  message: string
+  type?: 'info' | 'warning' | 'error' | 'success'
+}
+
+// ============================================================================
+// Notification Functions
+// ============================================================================
+
 /**
- * Create a new notification
- * Requirements: 11.1, 11.2
+ * Create notification for user
  */
-export async function createNotification(input: CreateNotificationInput) {
+export async function createNotification(
+  data: CreateNotificationData
+): Promise<{ success: boolean; data?: Notification; error?: string }> {
   try {
-    // Validate input
-    const validated = notificationSchema.parse(input)
-
-    // Create notification with is_read defaulting to false (Requirement 11.2)
-    const [notification] = await db
-      .insert(notifications)
-      .values({
-        ...validated,
-        is_read: false,
-        created_at: new Date(),
-      })
-      .returning()
-
-    revalidatePath('/dashboard')
-
-    return {
-      success: true,
-      data: notification,
+    const { userId } = await auth()
+    if (!userId) {
+      return { success: false, error: 'Unauthorized' }
     }
+
+    const response = await api.post('/api/notifications/create', {
+      ...data,
+    })
+
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to create notification')
+    }
+
+    revalidatePath('/dashboard/notifications')
+
+    return { success: true, data: response.data }
   } catch (error) {
     console.error('Error creating notification:', error)
     return {
@@ -63,90 +62,56 @@ export async function createNotification(input: CreateNotificationInput) {
 }
 
 /**
- * Get all notifications for a user
- * Requirements: 11.1, 11.10
+ * Get user notifications
  */
-export async function getUserNotifications(userId: string) {
+export async function getUserNotifications(
+  userId?: string
+): Promise<{ success: boolean; data?: Notification[]; error?: string }> {
   try {
-    const userNotifications = await db
-      .select()
-      .from(notifications)
-      .where(eq(notifications.user_id, userId))
-      .orderBy(desc(notifications.created_at))
-
-    return {
-      success: true,
-      data: userNotifications,
+    const { userId: currentUserId } = await auth()
+    if (!currentUserId) {
+      return { success: false, error: 'Unauthorized' }
     }
+
+    const targetUserId = userId || currentUserId
+
+    const response = await api.get(`/api/notifications/user/${targetUserId}`)
+
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to fetch notifications')
+    }
+
+    return { success: true, data: response.data }
   } catch (error) {
     console.error('Error fetching notifications:', error)
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to fetch notifications',
-      data: [],
     }
   }
 }
 
 /**
- * Get unread notification count for a user
- * Requirements: 11.10
+ * Mark notification as read
  */
-export async function getUnreadNotificationCount(userId: string) {
-  try {
-    const unreadNotifications = await db
-      .select()
-      .from(notifications)
-      .where(
-        and(
-          eq(notifications.user_id, userId),
-          eq(notifications.is_read, false)
-        )
-      )
-
-    return {
-      success: true,
-      count: unreadNotifications.length,
-    }
-  } catch (error) {
-    console.error('Error fetching unread count:', error)
-    return {
-      success: false,
-      count: 0,
-    }
-  }
-}
-
-/**
- * Mark a notification as read
- * Requirements: 11.4
- */
-export async function markNotificationAsRead(notificationId: string) {
+export async function markNotificationAsRead(
+  notificationId: string
+): Promise<{ success: boolean; error?: string }> {
   try {
     const { userId } = await auth()
     if (!userId) {
-      return {
-        success: false,
-        error: 'Unauthorized',
-      }
+      return { success: false, error: 'Unauthorized' }
     }
 
-    // Update notification to mark as read with timestamp (Requirement 11.4)
-    const [updated] = await db
-      .update(notifications)
-      .set({
-        is_read: true,
-        read_at: new Date(),
-      })
-      .where(eq(notifications.id, notificationId))
-      .returning()
+    const response = await api.post(`/api/notifications/${notificationId}/read`)
 
-    revalidatePath('/dashboard')
-
-    return {
-      success: true,
-      data: updated,
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to mark notification as read')
     }
+
+    revalidatePath('/dashboard/notifications')
+
+    return { success: true }
   } catch (error) {
     console.error('Error marking notification as read:', error)
     return {
@@ -157,39 +122,28 @@ export async function markNotificationAsRead(notificationId: string) {
 }
 
 /**
- * Mark all notifications as read for a user
- * Requirements: 11.9
+ * Mark all notifications as read for user
  */
-export async function markAllNotificationsAsRead(userId: string) {
+export async function markAllNotificationsAsRead(
+  userId?: string
+): Promise<{ success: boolean; error?: string }> {
   try {
-    const { userId: authUserId } = await auth()
-    if (!authUserId) {
-      return {
-        success: false,
-        error: 'Unauthorized',
-      }
+    const { userId: currentUserId } = await auth()
+    if (!currentUserId) {
+      return { success: false, error: 'Unauthorized' }
     }
 
-    // Update all unread notifications for the user
-    await db
-      .update(notifications)
-      .set({
-        is_read: true,
-        read_at: new Date(),
-      })
-      .where(
-        and(
-          eq(notifications.user_id, userId),
-          eq(notifications.is_read, false)
-        )
-      )
+    const targetUserId = userId || currentUserId
 
-    revalidatePath('/dashboard')
+    const response = await api.post(`/api/notifications/user/${targetUserId}/read-all`)
 
-    return {
-      success: true,
-      message: 'All notifications marked as read',
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to mark all notifications as read')
     }
+
+    revalidatePath('/dashboard/notifications')
+
+    return { success: true }
   } catch (error) {
     console.error('Error marking all notifications as read:', error)
     return {
@@ -200,28 +154,26 @@ export async function markAllNotificationsAsRead(userId: string) {
 }
 
 /**
- * Delete a notification
+ * Delete notification
  */
-export async function deleteNotification(notificationId: string) {
+export async function deleteNotification(
+  notificationId: string
+): Promise<{ success: boolean; error?: string }> {
   try {
     const { userId } = await auth()
     if (!userId) {
-      return {
-        success: false,
-        error: 'Unauthorized',
-      }
+      return { success: false, error: 'Unauthorized' }
     }
 
-    await db
-      .delete(notifications)
-      .where(eq(notifications.id, notificationId))
+    const response = await api.delete(`/api/notifications/${notificationId}`)
 
-    revalidatePath('/dashboard')
-
-    return {
-      success: true,
-      message: 'Notification deleted',
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to delete notification')
     }
+
+    revalidatePath('/dashboard/notifications')
+
+    return { success: true }
   } catch (error) {
     console.error('Error deleting notification:', error)
     return {
@@ -232,33 +184,33 @@ export async function deleteNotification(notificationId: string) {
 }
 
 /**
- * Clear all notifications for a user
+ * Clear all notifications for user
  */
-export async function clearAllNotifications(userId: string) {
+export async function clearAllNotifications(
+  userId?: string
+): Promise<{ success: boolean; error?: string }> {
   try {
-    const { userId: authUserId } = await auth()
-    if (!authUserId) {
-      return {
-        success: false,
-        error: 'Unauthorized',
-      }
+    const { userId: currentUserId } = await auth()
+    if (!currentUserId) {
+      return { success: false, error: 'Unauthorized' }
     }
 
-    await db
-      .delete(notifications)
-      .where(eq(notifications.user_id, userId))
+    const targetUserId = userId || currentUserId
 
-    revalidatePath('/dashboard')
+    const response = await api.delete(`/api/notifications/user/${targetUserId}/clear-all`)
 
-    return {
-      success: true,
-      message: 'All notifications cleared',
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to clear all notifications')
     }
+
+    revalidatePath('/dashboard/notifications')
+
+    return { success: true }
   } catch (error) {
-    console.error('Error clearing notifications:', error)
+    console.error('Error clearing all notifications:', error)
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Failed to clear notifications',
+      error: error instanceof Error ? error.message : 'Failed to clear all notifications',
     }
   }
 }

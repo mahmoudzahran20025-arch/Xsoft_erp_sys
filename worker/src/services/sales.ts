@@ -39,7 +39,7 @@ export interface CreateSaleInput {
  * List sales with optional filtering
  */
 export async function list(
-  env: Env,
+  _env: Env,
   options: {
     branch_id?: string;
     shift_id?: string;
@@ -49,7 +49,7 @@ export async function list(
     offset?: number;
   } = {}
 ): Promise<Sale[]> {
-  const db = getDatabase(env);
+  const db = getDatabase();
   
   // Build where conditions
   const conditions = [];
@@ -96,8 +96,8 @@ export async function list(
 /**
  * Get a single sale by ID with items
  */
-export async function get(env: Env, id: string): Promise<SaleWithItems | null> {
-  const db = getDatabase(env);
+export async function get(_env: Env, id: string): Promise<SaleWithItems | null> {
+  const db = getDatabase();
   
   // Get sale
   const sales = await db
@@ -129,8 +129,8 @@ export async function get(env: Env, id: string): Promise<SaleWithItems | null> {
 /**
  * Create a new sale with inventory updates
  */
-export async function create(env: Env, input: CreateSaleInput): Promise<SaleWithItems> {
-  const db = getDatabase(env);
+export async function create(_env: Env, input: CreateSaleInput): Promise<SaleWithItems> {
+  const db = getDatabase();
   
   // Validate items exist
   if (!input.items || input.items.length === 0) {
@@ -217,7 +217,7 @@ export async function create(env: Env, input: CreateSaleInput): Promise<SaleWith
   }
   
   // Generate sale number
-  const saleNumber = await generateSaleNumber(env, input.branch_id);
+  const saleNumber = await generateSaleNumber(_env, input.branch_id);
   
   // Create sale
   const saleId = crypto.randomUUID();
@@ -279,7 +279,7 @@ export async function create(env: Env, input: CreateSaleInput): Promise<SaleWith
   }
   
   // Return the created sale with items
-  const created = await get(env, saleId);
+  const created = await get(_env, saleId);
   if (!created) {
     throw new Error('Failed to create sale');
   }
@@ -290,8 +290,8 @@ export async function create(env: Env, input: CreateSaleInput): Promise<SaleWith
 /**
  * Generate a unique sale number
  */
-async function generateSaleNumber(env: Env, branchId: string): Promise<string> {
-  const db = getDatabase(env);
+async function generateSaleNumber(_env: Env, branchId: string): Promise<string> {
+  const db = getDatabase();
   
   // Get branch code
   const branches = await db

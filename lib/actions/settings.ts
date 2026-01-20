@@ -1,540 +1,345 @@
 'use server'
 
-import { db } from '@/lib/db'
-import { systemSettings } from '@/db/schema'
-import { eq } from 'drizzle-orm'
+import { api } from '@/lib/api-client'
 import { auth } from '@clerk/nextjs/server'
-import { createAuditLog } from './audit'
+import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 
-/**
- * System Settings Actions
- * Requirements: 16.1, 16.2, 16.3, 16.4, 16.5, 16.6, 16.7, 16.8, 16.9, 16.10
- */
+// ============================================================================
+// Types
+// ============================================================================
 
-// Validation schemas for settings
-const settingTypeSchema = z.enum(['string', 'number', 'boolean', 'json'])
+export interface SystemSetting {
+  id: string
+  key: string
+  value: string
+  description?: string
+  category: string
+  data_type: 'string' | 'number' | 'boolean' | 'json'
+  editable: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface CreateSettingData {
+  key: string
+  value: string
+  description?: string
+  category: string
+  data_type: 'string' | 'number' | 'boolean' | 'json'
+  editable?: boolean
+}
+
+export interface UpdateSettingData {
+  value: string
+  description?: string
+  data_type?: 'string' | 'number' | 'boolean' | 'json'
+  editable?: boolean
+}
+
+// ============================================================================
+// Validation Schemas
+// ============================================================================
 
 const settingSchema = z.object({
-  setting_key: z.string().min(1, 'Setting key is required'),
-  setting_value: z.string().min(1, 'Setting value is required'),
-  setting_type: settingTypeSchema,
+  key: z.string().min(1, 'Setting key is required'),
+  value: z.string().min(1, 'Setting value is required'),
+  description: z.string().optional(),
+  category: z.string().min(1, 'Category is required'),
+  data_type: z.enum(['string', 'number', 'boolean', 'json']),
+  editable: z.boolean().optional(),
 })
 
-// Default settings values
-// Requirements: 16.3, 16.4, 16.5, 16.10
-const DEFAULT_SETTINGS = {
-  // Variance thresholds (Requirement 16.3)
-  variance_warning_threshold: { value: '2', type: 'number' as const },
-  variance_critical_threshold: { value: '5', type: 'number' as const },
-  
-  // Reorder point defaults (Requirement 16.4)
-  default_reorder_point: { value: '10', type: 'number' as const },
-  
-  // Shift variance tolerance (Requirement 16.5)
-  shift_variance_tolerance: { value: '10', type: 'number' as const },
-  
-  // Additional system settings
-  low_stock_notification_enabled: { value: 'true', type: 'boolean' as const },
-  variance_alert_notification_enabled: { value: 'true', type: 'boolean' as const },
-  auto_approve_small_variances: { value: 'false', type: 'boolean' as const },
-  currency_symbol: { value: 'SAR', type: 'string' as const },
-  date_format: { value: 'dd/MM/yyyy', type: 'string' as const },
-  business_hours: { value: '{"open":"08:00","close":"22:00"}', type: 'json' as const },
-}
-
-/**
- * Initialize default settings
- * Requirements: 16.10
- * 
- * This function ensures all default settings exist in the database.
- * Should be called during system initialization.
- */
-export async function initializeDefaultSettings() {
-  try {
-    const { userId } = await auth()
-    if (!userId) {
-      throw new Error('Unauthorized')
-    }
-
-    // Check which settings already exist
-    const existingSettings = await db.select().from(systemSettings)
-    const existingKeys = new Set(existingSettings.map(s => s.setting_key))
-
-    // Insert missing default settings
-    for (const [key, config] of Object.entries(DEFAULT_SETTINGS)) {
-      if (!existingKeys.has(key)) {
-        await db.insert(systemSettings).values({
-          setting_key: key,
-          setting_value: config.value,
-          setting_type: config.type,
-          updated_by: userId,
-        })
-      }
-    }
-
-    return { success: true, message: 'Default settings initialized' }
-  } catch (error) {
-    console.error('Failed to initialize default settings:', error)
-    throw new Error('Failed to initialize default settings')
-  }
-}
+// ============================================================================
+// Settings Functions
+// ============================================================================
 
 /**
  * Get all system settings
- * Requirements: 16.1, 16.2
- * 
- * Returns all system settings with their keys, values, and types.
  */
-export async function getAllSettings() {
+export async function getSettings(
+  category?: string
+): Promise<{ success: boolean; data?: SystemSetting[]; error?: string }> {
   try {
-    const { userId } = await auth()
-    if (!userId) {
-      throw new Error('Unauthorized')
+    const response = await api.get(`/api/settings${category ? `?category=${category}` : ''}`)
+
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to fetch settings')
     }
 
-    // Requirement 16.1: Store system settings with setting_key, setting_value, and setting_type
-    const settings = await db
-      .select()
-      .from(systemSettings)
-      .orderBy(systemSettings.setting_key)
-
-    return { success: true, data: settings }
+    return { success: true, data: response.data }
   } catch (error) {
-    console.error('Failed to get settings:', error)
-    return { success: false, error: 'Failed to get settings' }
-  }
-}
-
-/**
- * Get a specific setting by key
- * Requirements: 16.1, 16.2
- * 
- * @param key - The setting key to retrieve
- */
-export async function getSetting(key: string) {
-  try {
-    const { userId } = await auth()
-    if (!userId) {
-      throw new Error('Unauthorized')
-    }
-
-    const setting = await db
-      .select()
-      .from(systemSettings)
-      .where(eq(systemSettings.setting_key, key))
-      .limit(1)
-
-    if (setting.length === 0) {
-      // Return default value if exists
-      const defaultSetting = DEFAULT_SETTINGS[key as keyof typeof DEFAULT_SETTINGS]
-      if (defaultSetting) {
-        return {
-          success: true,
-          data: {
-            setting_key: key,
-            setting_value: defaultSetting.value,
-            setting_type: defaultSetting.type,
-          },
-        }
-      }
-      return { success: false, error: 'Setting not found' }
-    }
-
-    return { success: true, data: setting[0] }
-  } catch (error) {
-    console.error('Failed to get setting:', error)
-    return { success: false, error: 'Failed to get setting' }
-  }
-}
-
-/**
- * Get parsed setting value with type conversion
- * Requirements: 16.2, 16.7
- * 
- * @param key - The setting key to retrieve
- * @returns The parsed value according to its type
- */
-export async function getSettingValue(key: string): Promise<string | number | boolean | object | null> {
-  try {
-    const result = await getSetting(key)
-    if (!result.success || !result.data) {
-      return null
-    }
-
-    const { setting_value, setting_type } = result.data
-
-    // Requirement 16.2: Support setting types: string, number, boolean, and json
-    switch (setting_type) {
-      case 'number':
-        return parseFloat(setting_value)
-      case 'boolean':
-        return setting_value === 'true'
-      case 'json':
-        try {
-          return JSON.parse(setting_value)
-        } catch {
-          return null
-        }
-      case 'string':
-      default:
-        return setting_value
-    }
-  } catch (error) {
-    console.error('Failed to get setting value:', error)
-    return null
-  }
-}
-
-/**
- * Update a system setting
- * Requirements: 16.6, 16.7, 16.8, 16.9
- * 
- * @param key - The setting key to update
- * @param value - The new value (as string)
- * @param type - The setting type
- */
-export async function updateSetting(
-  key: string,
-  value: string,
-  type: 'string' | 'number' | 'boolean' | 'json'
-) {
-  try {
-    const { userId } = await auth()
-    if (!userId) {
-      throw new Error('Unauthorized')
-    }
-
-    // Requirement 16.7: Validate the new value against setting_type
-    const validation = validateSettingValue(value, type)
-    if (!validation.valid) {
-      return { success: false, error: validation.error }
-    }
-
-    // Get old value for audit trail
-    const oldSetting = await db
-      .select()
-      .from(systemSettings)
-      .where(eq(systemSettings.setting_key, key))
-      .limit(1)
-
-    const oldValue = oldSetting.length > 0 ? oldSetting[0].setting_value : null
-
-    // Requirement 16.6: Allow administrators to update system settings
-    if (oldSetting.length > 0) {
-      // Update existing setting
-      await db
-        .update(systemSettings)
-        .set({
-          setting_value: value,
-          setting_type: type,
-          updated_by: userId,
-          updated_at: new Date(),
-        })
-        .where(eq(systemSettings.setting_key, key))
-    } else {
-      // Create new setting
-      await db.insert(systemSettings).values({
-        setting_key: key,
-        setting_value: value,
-        setting_type: type,
-        updated_by: userId,
-      })
-    }
-
-    // Requirement 16.9: Record who updated each setting and when
-    // Create audit log for setting update
-    await createAuditLog(
-      userId,
-      oldValue ? 'update' : 'create',
-      'system_setting',
-      key,
-      {
-        old_value: oldValue,
-        new_value: value,
-      }
-    )
-
-    // Requirement 16.8: Apply updated settings immediately without requiring system restart
-    // Settings are read from database on each request, so changes are immediate
-
-    return { success: true, message: 'Setting updated successfully' }
-  } catch (error) {
-    console.error('Failed to update setting:', error)
-    return { success: false, error: 'Failed to update setting' }
-  }
-}
-
-/**
- * Update multiple settings at once
- * Requirements: 16.6, 16.7, 16.8, 16.9
- * 
- * @param settings - Array of settings to update
- */
-export async function updateMultipleSettings(
-  settings: Array<{
-    key: string
-    value: string
-    type: 'string' | 'number' | 'boolean' | 'json'
-  }>
-) {
-  try {
-    const { userId } = await auth()
-    if (!userId) {
-      throw new Error('Unauthorized')
-    }
-
-    const results = []
-    for (const setting of settings) {
-      const result = await updateSetting(setting.key, setting.value, setting.type)
-      results.push({ key: setting.key, ...result })
-    }
-
-    const allSuccess = results.every(r => r.success)
+    console.error('Error fetching settings:', error)
     return {
-      success: allSuccess,
-      results,
-      message: allSuccess
-        ? 'All settings updated successfully'
-        : 'Some settings failed to update',
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to fetch settings',
     }
-  } catch (error) {
-    console.error('Failed to update multiple settings:', error)
-    return { success: false, error: 'Failed to update settings' }
   }
 }
 
 /**
- * Delete a system setting
- * Note: This should be used with caution. Most settings should be updated, not deleted.
- * 
- * @param key - The setting key to delete
+ * Get setting by key
  */
-export async function deleteSetting(key: string) {
+export async function getSettingByKey(
+  key: string
+): Promise<{ success: boolean; data?: SystemSetting; error?: string }> {
   try {
-    const { userId } = await auth()
-    if (!userId) {
-      throw new Error('Unauthorized')
+    const response = await api.get(`/api/settings/${key}`)
+
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to fetch setting')
     }
 
-    // Prevent deletion of default settings
-    if (key in DEFAULT_SETTINGS) {
-      return {
-        success: false,
-        error: 'Cannot delete default system settings. Reset to default value instead.',
-      }
-    }
-
-    // Get old value for audit trail
-    const oldSetting = await db
-      .select()
-      .from(systemSettings)
-      .where(eq(systemSettings.setting_key, key))
-      .limit(1)
-
-    if (oldSetting.length === 0) {
-      return { success: false, error: 'Setting not found' }
-    }
-
-    await db.delete(systemSettings).where(eq(systemSettings.setting_key, key))
-
-    // Create audit log
-    await createAuditLog(userId, 'delete', 'system_setting', key, {
-      old_value: oldSetting[0].setting_value,
-      new_value: null,
-    })
-
-    return { success: true, message: 'Setting deleted successfully' }
+    return { success: true, data: response.data }
   } catch (error) {
-    console.error('Failed to delete setting:', error)
-    return { success: false, error: 'Failed to delete setting' }
-  }
-}
-
-/**
- * Reset a setting to its default value
- * Requirements: 16.10
- * 
- * @param key - The setting key to reset
- */
-export async function resetSettingToDefault(key: string) {
-  try {
-    const defaultSetting = DEFAULT_SETTINGS[key as keyof typeof DEFAULT_SETTINGS]
-    if (!defaultSetting) {
-      return { success: false, error: 'No default value exists for this setting' }
-    }
-
-    return await updateSetting(key, defaultSetting.value, defaultSetting.type)
-  } catch (error) {
-    console.error('Failed to reset setting:', error)
-    return { success: false, error: 'Failed to reset setting' }
-  }
-}
-
-/**
- * Export all settings as JSON
- * 
- * @returns JSON string of all settings
- */
-export async function exportSettings() {
-  try {
-    const { userId } = await auth()
-    if (!userId) {
-      throw new Error('Unauthorized')
-    }
-
-    const settings = await db.select().from(systemSettings)
-
-    const exportData = settings.reduce((acc, setting) => {
-      acc[setting.setting_key] = {
-        value: setting.setting_value,
-        type: setting.setting_type,
-      }
-      return acc
-    }, {} as Record<string, { value: string; type: string }>)
-
+    console.error('Error fetching setting:', error)
     return {
-      success: true,
-      data: JSON.stringify(exportData, null, 2),
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to fetch setting',
     }
+  }
+}
+
+/**
+ * Create or update system setting
+ */
+export async function upsertSetting(
+  data: CreateSettingData
+): Promise<{ success: boolean; data?: SystemSetting; error?: string }> {
+  try {
+    const validatedData = settingSchema.parse(data)
+
+    const response = await api.post('/api/settings', validatedData)
+
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to save setting')
+    }
+
+    revalidatePath('/dashboard/settings')
+
+    return { success: true, data: response.data }
   } catch (error) {
-    console.error('Failed to export settings:', error)
-    return { success: false, error: 'Failed to export settings' }
+    console.error('Error saving setting:', error)
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to save setting',
+    }
+  }
+}
+
+/**
+ * Delete setting
+ */
+export async function deleteSetting(
+  key: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const response = await api.delete(`/api/settings/${key}`)
+
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to delete setting')
+    }
+
+    revalidatePath('/dashboard/settings')
+
+    return { success: true }
+  } catch (error) {
+    console.error('Error deleting setting:', error)
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to delete setting',
+    }
+  }
+}
+
+/**
+ * Export all settings to JSON
+ */
+export async function exportSettings(): Promise<{ success: boolean; data?: string; error?: string }> {
+  try {
+    const { success, data: settings } = await getSettings()
+    
+    if (!success || !settings) {
+      throw new Error('Failed to fetch settings for export')
+    }
+
+    const exportData = JSON.stringify(settings, null, 2)
+    
+    return { success: true, data: exportData }
+  } catch (error) {
+    console.error('Error exporting settings:', error)
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to export settings',
+    }
   }
 }
 
 /**
  * Import settings from JSON
- * 
- * @param jsonData - JSON string containing settings
  */
-export async function importSettings(jsonData: string) {
+export async function importSettings(
+  jsonData: string
+): Promise<{ success: boolean; imported?: number; error?: string }> {
   try {
-    const { userId } = await auth()
-    if (!userId) {
-      throw new Error('Unauthorized')
+    const settings = JSON.parse(jsonData)
+    
+    if (!Array.isArray(settings)) {
+      throw new Error('Invalid settings format: expected array')
     }
 
-    const importData = JSON.parse(jsonData) as Record<
-      string,
-      { value: string; type: 'string' | 'number' | 'boolean' | 'json' }
-    >
-
-    const results = []
-    for (const [key, config] of Object.entries(importData)) {
-      const result = await updateSetting(key, config.value, config.type)
-      results.push({ key, ...result })
+    let importedCount = 0
+    
+    for (const setting of settings) {
+      const result = await upsertSetting({
+        key: setting.key,
+        value: setting.value,
+        description: setting.description,
+        category: setting.category,
+        data_type: setting.data_type,
+        editable: setting.editable
+      })
+      
+      if (result.success) {
+        importedCount++
+      }
     }
 
-    const allSuccess = results.every(r => r.success)
+    revalidatePath('/dashboard/settings')
+
+    return { success: true, imported: importedCount }
+  } catch (error) {
+    console.error('Error importing settings:', error)
     return {
-      success: allSuccess,
-      results,
-      message: allSuccess
-        ? 'Settings imported successfully'
-        : 'Some settings failed to import',
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to import settings',
     }
-  } catch (error) {
-    console.error('Failed to import settings:', error)
-    return { success: false, error: 'Failed to import settings. Invalid JSON format.' }
   }
 }
 
 /**
- * Validate setting value against its type
- * Requirements: 16.7
- * 
- * @param value - The value to validate
- * @param type - The expected type
+ * Get settings by category
  */
-function validateSettingValue(
-  value: string,
-  type: 'string' | 'number' | 'boolean' | 'json'
-): { valid: boolean; error?: string } {
-  switch (type) {
-    case 'number':
-      if (isNaN(parseFloat(value))) {
-        return { valid: false, error: 'Value must be a valid number' }
-      }
-      break
-    case 'boolean':
-      if (value !== 'true' && value !== 'false') {
-        return { valid: false, error: 'Value must be "true" or "false"' }
-      }
-      break
-    case 'json':
-      try {
-        JSON.parse(value)
-      } catch {
-        return { valid: false, error: 'Value must be valid JSON' }
-      }
-      break
-    case 'string':
-      // String values are always valid
-      break
-    default:
-      return { valid: false, error: 'Invalid setting type' }
-  }
-
-  return { valid: true }
-}
-
-/**
- * Get settings grouped by category
- * This is a helper function for the UI to organize settings
- */
-export async function getSettingsByCategory() {
+export async function getSettingsByCategory(
+  category: string
+): Promise<{ success: boolean; data?: SystemSetting[]; error?: string }> {
   try {
-    const result = await getAllSettings()
-    if (!result.success || !result.data) {
-      return { success: false, error: 'Failed to get settings' }
+    const response = await api.get(`/api/settings?category=${category}`)
+
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to fetch settings by category')
     }
 
-    const categories = {
-      variance: {
-        title: 'Variance Thresholds',
-        description: 'Configure inventory variance alert thresholds',
-        settings: [] as typeof result.data,
-      },
-      inventory: {
-        title: 'Inventory Management',
-        description: 'Configure inventory-related settings',
-        settings: [] as typeof result.data,
-      },
-      shifts: {
-        title: 'Cash Shift Management',
-        description: 'Configure cash shift settings',
-        settings: [] as typeof result.data,
-      },
-      notifications: {
-        title: 'Notifications',
-        description: 'Configure notification preferences',
-        settings: [] as typeof result.data,
-      },
-      general: {
-        title: 'General Settings',
-        description: 'General system configuration',
-        settings: [] as typeof result.data,
-      },
+    return { success: true, data: response.data }
+  } catch (error) {
+    console.error('Error fetching settings by category:', error)
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to fetch settings by category',
     }
+  }
+}
 
-    for (const setting of result.data) {
-      if (setting.setting_key.includes('variance')) {
-        categories.variance.settings.push(setting)
-      } else if (setting.setting_key.includes('reorder') || setting.setting_key.includes('stock')) {
-        categories.inventory.settings.push(setting)
-      } else if (setting.setting_key.includes('shift')) {
-        categories.shifts.settings.push(setting)
-      } else if (setting.setting_key.includes('notification')) {
-        categories.notifications.settings.push(setting)
-      } else {
-        categories.general.settings.push(setting)
+/**
+ * Update multiple settings
+ */
+export async function updateMultipleSettings(
+  settings: { key: string; value: string }[]
+): Promise<{ success: boolean; updated?: number; error?: string }> {
+  try {
+    let updatedCount = 0
+    
+    for (const setting of settings) {
+      const result = await upsertSetting({
+        key: setting.key,
+        value: setting.value,
+        category: 'general',
+        data_type: 'string',
+        editable: true
+      })
+      
+      if (result.success) {
+        updatedCount++
       }
     }
 
-    return { success: true, data: categories }
+    revalidatePath('/dashboard/settings')
+
+    return { success: true, updated: updatedCount }
   } catch (error) {
-    console.error('Failed to get settings by category:', error)
-    return { success: false, error: 'Failed to get settings by category' }
+    console.error('Error updating multiple settings:', error)
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to update multiple settings',
+    }
+  }
+}
+
+/**
+ * Initialize default settings
+ */
+export async function initializeDefaultSettings(): Promise<{ success: boolean; error?: string }> {
+  try {
+    const defaultSettings = [
+      { key: 'company_name', value: 'Soft Cream ERP', category: 'general', data_type: 'string', editable: true },
+      { key: 'default_currency', value: 'USD', category: 'general', data_type: 'string', editable: true },
+      { key: 'business_hours', value: '09:00-18:00', category: 'operations', data_type: 'string', editable: true },
+    ]
+
+    for (const setting of defaultSettings) {
+      await upsertSetting(setting)
+    }
+
+    revalidatePath('/dashboard/settings')
+
+    return { success: true }
+  } catch (error) {
+    console.error('Error initializing default settings:', error)
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to initialize default settings',
+    }
+  }
+}
+
+/**
+ * Reset setting to default value
+ */
+export async function resetSettingToDefault(
+  key: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const defaultValues: Record<string, string> = {
+      'company_name': 'Soft Cream ERP',
+      'default_currency': 'USD',
+      'business_hours': '09:00-18:00',
+    }
+
+    const defaultValue = defaultValues[key]
+    if (!defaultValue) {
+      return { success: false, error: 'No default value found for setting' }
+    }
+
+    const result = await upsertSetting({
+      key,
+      value: defaultValue,
+      category: 'general',
+      data_type: 'string',
+      editable: true
+    })
+
+    if (!result.success) {
+      return { success: false, error: result.error }
+    }
+
+    revalidatePath('/dashboard/settings')
+
+    return { success: true }
+  } catch (error) {
+    console.error('Error resetting setting to default:', error)
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to reset setting to default',
+    }
   }
 }

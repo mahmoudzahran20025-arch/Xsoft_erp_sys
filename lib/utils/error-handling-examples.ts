@@ -13,7 +13,7 @@
 import { withAuthRoleAndValidation, successResponse } from '@/lib/utils/action-wrapper'
 import { productSchema } from '@/lib/validation/schemas'
 import { ConflictError, BusinessRuleError } from '@/lib/utils/error-handler'
-import { db } from '@/lib/db'
+// import { db } from '@/lib/db'
 import { products } from '@/db/schema'
 import { eq } from 'drizzle-orm'
 

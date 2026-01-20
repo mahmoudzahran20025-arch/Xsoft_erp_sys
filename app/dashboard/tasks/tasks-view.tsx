@@ -53,8 +53,12 @@ export function TasksView({ user, initialUsers, initialBranches }: TasksViewProp
     try {
       setIsLoading(true)
       const result = await getTasks()
-      setTasks(result)
-      setFilteredTasks(result)
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to load tasks')
+      }
+      const data = result.data || []
+      setTasks(data)
+      setFilteredTasks(data)
     } catch (error) {
       toast.error('Failed to load tasks')
       console.error('Error loading tasks:', error)
