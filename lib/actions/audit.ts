@@ -2,6 +2,16 @@
 
 import { api } from '@/lib/api-client'
 import { auth } from '@clerk/nextjs/server'
+import { shouldSkipAuth, DEV_MOCK_USER } from '@/lib/config'
+
+// Auth helper that respects dev mode bypass
+async function getServerUserId(): Promise<string | null> {
+  if (shouldSkipAuth()) {
+    return DEV_MOCK_USER.clerk_id
+  }
+  const { userId } = await auth()
+  return userId
+}
 
 // ============================================================================
 // Types
@@ -169,7 +179,7 @@ export async function exportAuditLogs(
 ): Promise<{ success: boolean; data?: string; error?: string }> {
   try {
     const { success, data: logs } = await getAuditLogs(filters)
-    
+
     if (!success || !logs) {
       throw new Error('Failed to fetch audit logs for export')
     }

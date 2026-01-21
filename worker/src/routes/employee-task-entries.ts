@@ -9,7 +9,7 @@ import { AuthenticatedRequest, requirePermission, auditLog } from '../middleware
 import * as entryService from '../services/employee-task-entries'
 
 export function registerEmployeeTaskEntryRoutes(router: Router): void {
-  router.get('/api/employee-task-entries', requirePermission('payroll:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.get('/api/employee-task-entries', requirePermission('payroll.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const url = new URL(request.url)
       const filters: entryService.EmployeeTaskEntryFilters = {
@@ -29,7 +29,7 @@ export function registerEmployeeTaskEntryRoutes(router: Router): void {
 
   router.post(
     '/api/employee-task-entries',
-    requirePermission('payroll:write')(
+    requirePermission('payroll.write')(
       auditLog('employee_task_entry', 'create')(async (request: AuthenticatedRequest, env: Env) => {
         try {
           const body: any = await request.json()

@@ -2,7 +2,9 @@ import { CategoryForm } from '@/components/categories/category-form'
 import { getCategories } from '@/lib/actions/categories'
 
 export default async function NewCategoryPage() {
-  const categories = await getCategories()
+  const result = await getCategories()
+  // Ensure categories is always an array
+  const categories = Array.isArray(result) ? result : (result?.data ?? [])
 
   return (
     <div className="container mx-auto py-6 max-w-2xl">

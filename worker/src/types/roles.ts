@@ -1,99 +1,86 @@
 /**
- * Role-Based Access Control (RBAC) System
+ * Shared Auth Module - Roles
+ * Single Source of Truth for user role definitions
  * 
- * Defines user roles, permissions, and provides utilities for checking access.
- * Requirements: 21.1, 21.2
+ * NOTE: This file is duplicated in worker for build compatibility.
+ * Keep in sync with shared/auth/roles.ts
  */
 
 /**
- * User Roles
- * Requirement 21.1: Define user roles
+ * User roles in the system
  */
-export enum UserRole {
-  ADMIN = 'admin',
-  FINANCE = 'finance',
-  BRANCH_MANAGER = 'branch_manager',
-  HR = 'hr',
-  VIEWER = 'viewer'
+export type UserRole =
+  | 'Admin'
+  | 'Manager'
+  | 'OperationsManager'
+  | 'FinanceManager'
+  | 'HRManager'
+  | 'Cashier'
+  | 'Staff'
+
+/**
+ * Role display names (Arabic)
+ */
+export const ROLE_DISPLAY_NAMES: Record<UserRole, string> = {
+  Admin: 'مدير النظام',
+  Manager: 'مدير',
+  OperationsManager: 'مدير التشغيل',
+  FinanceManager: 'مدير المالية',
+  HRManager: 'مدير الموارد البشرية',
+  Cashier: 'كاشير',
+  Staff: 'موظف',
 }
 
 /**
- * Permission Mapping
- * Maps roles to their allowed permissions.
- * Requirement 21.2: Create permission mapping for each role
+ * Role hierarchy levels
  */
-export const rolePermissions: Record<UserRole, string[]> = {
-  [UserRole.ADMIN]: ['*', 'audit:read'], // Admin has all permissions
-  [UserRole.FINANCE]: [
-    'reports:read',
-    'sales:read',
-    'expenses:read',
-    'expenses:write',
-    'payroll:read',
-    'payroll:write',
-    'shifts:approve'
-  ],
-  [UserRole.BRANCH_MANAGER]: [
-    'branches:read',
-    'branches:write',
-    'products:read',
-    'products:write',
-    'categories:read',
-    'categories:write',
-    'inventory:read',
-    'inventory:write',
-    'sales:read',
-    'sales:write',
-    'shifts:read',
-    'shifts:write',
-    'expenses:read',
-    'expenses:write',
-    'attendance:read',
-    'attendance:write'
-  ],
-  [UserRole.HR]: [
-    'employees:read',
-    'employees:write',
-    'attendance:read',
-    'attendance:write',
-    'payroll:read',
-    'payroll:write'
-  ],
-  [UserRole.VIEWER]: [
-    'branches:read',
-    'products:read',
-    'categories:read',
-    'inventory:read',
-    'sales:read',
-    'reports:read'
-  ]
-};
+export const ROLE_HIERARCHY: Record<UserRole, number> = {
+  Staff: 1,
+  Cashier: 2,
+  HRManager: 3,
+  FinanceManager: 3,
+  OperationsManager: 3,
+  Manager: 4,
+  Admin: 5,
+}
 
 /**
- * Check if a role has a specific permission
- * Requirement 21.2: Implement permission checking utility
+ * All valid role values
  */
-export function hasPermission(role: UserRole, requiredPermission: string): boolean {
-  const permissions = rolePermissions[role];
-  if (!permissions) {
-    return false;
-  }
+export const ALL_ROLES: readonly UserRole[] = [
+  'Admin',
+  'Manager',
+  'OperationsManager',
+  'FinanceManager',
+  'HRManager',
+  'Cashier',
+  'Staff',
+] as const
 
-  // Admin has all permissions
-  if (permissions.includes('*')) {
-    return true;
-  }
+/**
+ * Validate if a string is a valid role
+ */
+export function isValidRole(role: string): role is UserRole {
+  return ALL_ROLES.includes(role as UserRole)
+}
 
-  // Check for exact permission
-  if (permissions.includes(requiredPermission)) {
-    return true;
-  }
+/**
+ * Get role hierarchy level
+ */
+export function getRoleHierarchy(role: UserRole): number {
+  return ROLE_HIERARCHY[role]
+}
 
-  // Check for wildcard permissions (e.g., 'sales:read' is granted by 'sales:*')
-  const wildcardPermission = `${requiredPermission.split(':')[0]}:*`;
-  if (permissions.includes(wildcardPermission)) {
-    return true;
-  }
+/**
+ * Check if one role can manage another role
+ */
+export function canManageRole(managerRole: UserRole, targetRole: UserRole): boolean {
+  return ROLE_HIERARCHY[managerRole] > ROLE_HIERARCHY[targetRole]
+}
 
-  return false;
+/**
+ * Get role display name in Arabic
+ */
+export function getRoleDisplayName(role: UserRole): string {
+  return ROLE_DISPLAY_NAMES[role]
 }

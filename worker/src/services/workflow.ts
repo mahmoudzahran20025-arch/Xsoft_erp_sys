@@ -9,7 +9,7 @@ import { Env } from '../types/env';
 import { getDatabase, schema } from '../db';
 import { eq } from 'drizzle-orm';
 import { WorkflowStatus, validTransitions, WorkflowEntity } from '../types/workflow';
-import { UserRole, hasPermission } from '../types/roles';
+import { type UserRole, hasPermission } from '../auth-constants';
 import * as auditService from './audit';
 
 /**

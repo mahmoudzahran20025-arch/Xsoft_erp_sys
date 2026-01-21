@@ -1,25 +1,26 @@
 import { Suspense } from 'react'
-import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/auth'
-import { AttendanceView } from './attendance-view'
+import { AttendanceContainer } from './attendance-container'
+import { Skeleton } from '@/components/ui/skeleton'
 
 export const metadata = {
   title: 'Attendance | Inventory ERP',
   description: 'Track employee attendance and work hours',
 }
 
-async function getUser() {
-  const user = await getCurrentUser()
-  if (!user) {
-    redirect('/sign-in')
-  }
-
-  return user
+function AttendanceSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 md:grid-cols-3">
+        {[...Array(3)].map((_, i) => (
+          <Skeleton key={i} className="h-24 rounded-lg" />
+        ))}
+      </div>
+      <Skeleton className="h-64 rounded-lg" />
+    </div>
+  )
 }
 
-export default async function AttendancePage() {
-  const user = await getUser()
-
+export default function AttendancePage() {
   return (
     <div className="space-y-6">
       <div>
@@ -29,8 +30,8 @@ export default async function AttendancePage() {
         </p>
       </div>
 
-      <Suspense fallback={<div>Loading...</div>}>
-        <AttendanceView user={user} />
+      <Suspense fallback={<AttendanceSkeleton />}>
+        <AttendanceContainer />
       </Suspense>
     </div>
   )

@@ -6,9 +6,12 @@
  */
 
 import { auth } from '@clerk/nextjs/server'
+import type { ApiResponse } from '@/lib/types/api'
 
-const WORKER_API_URL = process.env.NEXT_PUBLIC_WORKER_API_URL || 'http://localhost:8787'
-const IS_DEV = process.env.NODE_ENV !== 'production'
+import { API_BASE_URL, IS_DEV } from '@/lib/config/api'
+
+import { toast } from 'sonner'
+const WORKER_API_URL = API_BASE_URL
 
 export class ApiError extends Error {
   constructor(
@@ -25,11 +28,21 @@ interface RequestOptions extends RequestInit {
   // Add any custom options here
 }
 
+import { shouldSkipAuth } from '@/lib/config'
+
 async function getAuthToken(): Promise<string | null> {
+  if (shouldSkipAuth()) {
+    return 'dev-token-bypass'
+  }
   try {
-    const { userId } = await auth()
-    return userId || null
-  } catch {
+    const { getToken } = await auth()
+    const token = await getToken()
+    if (!token) {
+      console.warn('[API Client] No token available from Clerk auth')
+    }
+    return token || null
+  } catch (error) {
+    console.warn('[API Client] Failed to get auth token:', error)
     return null
   }
 }
@@ -53,7 +66,7 @@ function logApiEvent(message: string, data: Record<string, unknown>) {
 export async function apiRequest<T = any>(
   endpoint: string,
   options: RequestOptions = {}
-): Promise<T> {
+): Promise<ApiResponse<T>> {
   const url = `${WORKER_API_URL}${endpoint}`
   const token = await getAuthToken()
 
@@ -80,6 +93,14 @@ export async function apiRequest<T = any>(
   })
 
   if (!response.ok) {
+    if (response.status === 401) {
+      if (typeof window !== 'undefined') {
+        toast.error('Session Expired. Please sign in again.')
+        // Hard redirect to clear any client state/hooks causing loops
+        window.location.href = '/sign-in'
+      }
+    }
+
     throw new ApiError(
       (body as any)?.error?.message || (body as any)?.error || 'API request failed',
       response.status,
@@ -91,7 +112,22 @@ export async function apiRequest<T = any>(
     throw new ApiError('Invalid JSON response from API', response.status)
   }
 
-  return body as T
+  const typedBody = body as ApiResponse<T>
+  if (typedBody.success === false) {
+    if (response.status === 401) {
+      if (typeof window !== 'undefined') {
+        toast.error('Session Expired. Please sign in again.')
+        window.location.href = '/sign-in'
+      }
+    }
+    throw new ApiError(
+      typedBody.error?.message || 'API request failed',
+      response.status,
+      typedBody.error?.code
+    )
+  }
+
+  return typedBody
 }
 
 // Convenience methods

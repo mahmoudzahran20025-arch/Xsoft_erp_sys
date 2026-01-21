@@ -6,6 +6,15 @@
  */
 
 import { sqliteTable, text, integer, real } from 'drizzle-orm/sqlite-core'
+import { type InferSelectModel } from 'drizzle-orm'
+
+export type Branch = InferSelectModel<typeof branches>
+export type User = InferSelectModel<typeof users>
+export type Category = InferSelectModel<typeof categories>
+export type Product = InferSelectModel<typeof products>
+export type InventoryMovement = InferSelectModel<typeof inventoryMovements>
+export type Task = InferSelectModel<typeof tasks>
+export type AuditLog = InferSelectModel<typeof auditLog>
 
 // ============================================================================
 // CORE TABLES
@@ -37,7 +46,7 @@ export const users = sqliteTable('users', {
   clerk_id: text('clerk_id').notNull().unique(),
   email: text('email').notNull().unique(),
   full_name: text('full_name').notNull(),
-  role: text('role', { enum: ['Admin', 'Manager', 'Cashier', 'Staff'] }).notNull(),
+  role: text('role', { enum: ['Admin', 'Manager', 'OperationsManager', 'FinanceManager', 'HRManager', 'Cashier', 'Staff'] }).notNull(),
   branch_id: text('branch_id').references(() => branches.id),
   hourly_rate: real('hourly_rate').notNull().default(0),
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
@@ -104,13 +113,13 @@ export const inventoryMovements = sqliteTable('inventory_movements', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   product_id: text('product_id').references(() => products.id).notNull(),
   branch_id: text('branch_id').references(() => branches.id).notNull(),
-  movement_type: text('movement_type', { 
-    enum: ['in', 'out', 'adjustment', 'transfer'] 
+  movement_type: text('movement_type', {
+    enum: ['in', 'out', 'adjustment', 'transfer']
   }).notNull(),
   quantity: integer('quantity').notNull(),
   reference_id: text('reference_id'),
-  reference_type: text('reference_type', { 
-    enum: ['purchase', 'sale', 'adjustment', 'transfer'] 
+  reference_type: text('reference_type', {
+    enum: ['purchase', 'sale', 'adjustment', 'transfer']
   }),
   notes: text('notes'),
   created_by: text('created_by').references(() => users.id).notNull(),
@@ -135,8 +144,8 @@ export const dailySnapshots = sqliteTable('daily_snapshots', {
   variance: integer('variance').notNull().default(0),
   variance_percentage: real('variance_percentage').notNull().default(0),
   notes: text('notes'),
-  status: text('status', { 
-    enum: ['pending', 'approved', 'rejected'] 
+  status: text('status', {
+    enum: ['pending', 'approved', 'rejected']
   }).notNull().default('pending'),
   approved_by: text('approved_by').references(() => users.id),
   approved_at: integer('approved_at', { mode: 'timestamp' }),
@@ -157,11 +166,11 @@ export const sales = sqliteTable('sales', {
   branch_id: text('branch_id').references(() => branches.id).notNull(),
   shift_id: text('shift_id').references(() => shifts.id),
   total_amount: real('total_amount').notNull().default(0),
-  payment_method: text('payment_method', { 
-    enum: ['cash', 'card', 'mobile_money', 'other'] 
+  payment_method: text('payment_method', {
+    enum: ['cash', 'card', 'mobile_money', 'other']
   }).notNull(),
-  payment_status: text('payment_status', { 
-    enum: ['pending', 'paid', 'refunded'] 
+  payment_status: text('payment_status', {
+    enum: ['pending', 'paid', 'refunded']
   }).notNull().default('paid'),
   customer_info: text('customer_info'), // JSON string
   notes: text('notes'),
@@ -197,13 +206,13 @@ export const shifts = sqliteTable('shifts', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   branch_id: text('branch_id').references(() => branches.id).notNull(),
   user_id: text('user_id').references(() => users.id).notNull(),
-  shift_type: text('shift_type', { 
-    enum: ['morning', 'evening', 'night'] 
+  shift_type: text('shift_type', {
+    enum: ['morning', 'evening', 'night']
   }).notNull(),
   start_time: integer('start_time', { mode: 'timestamp' }).notNull(),
   end_time: integer('end_time', { mode: 'timestamp' }),
-  status: text('status', { 
-    enum: ['active', 'completed', 'cancelled'] 
+  status: text('status', {
+    enum: ['active', 'completed', 'cancelled']
   }).notNull().default('active'),
   opening_float: real('opening_float').notNull().default(0),
   closing_float: real('closing_float'),
@@ -334,20 +343,58 @@ export const employeeTaskEntries = sqliteTable('employee_task_entries', {
 /**
  * Documents table - Document management
  */
+/**
+ * Documents table - Inventory documents (Transfers, Returns, Waste)
+ */
 export const documents = sqliteTable('documents', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
-  title: text('title').notNull(),
-  description: text('description'),
-  file_path: text('file_path').notNull(),
-  file_type: text('file_type').notNull(),
-  file_size: integer('file_size').notNull(),
-  category: text('category').notNull(),
-  branch_id: text('branch_id').references(() => branches.id),
-  uploaded_by: text('uploaded_by').references(() => users.id).notNull(),
-  tags: text('tags'), // JSON array
+  document_number: text('document_number').notNull().unique(),
+  document_type: text('document_type', {
+    enum: ['transfer', 'return', 'waste', 'invoice', 'receipt', 'other']
+  }).notNull(),
+  status: text('status', {
+    enum: ['draft', 'pending', 'approved', 'posted', 'rejected', 'archived']
+  }).notNull().default('draft'),
+  document_date: integer('document_date', { mode: 'timestamp' })
+    .notNull()
+    .$defaultFn(() => new Date()),
+
+  // Locations
+  branch_id: text('branch_id').references(() => branches.id).notNull(),
+  destination_branch_id: text('destination_branch_id').references(() => branches.id), // For transfers
+
+  // Content
+  title: text('title'),
+  notes: text('notes'),
+  total_amount: real('total_amount').notNull().default(0),
+
+  // File Attachment (Optional)
+  file_path: text('file_path'),
+  file_type: text('file_type'),
+  file_size: integer('file_size'),
+
+  created_by: text('created_by').references(() => users.id).notNull(),
+  approved_by: text('approved_by').references(() => users.id),
+  approved_at: integer('approved_at', { mode: 'timestamp' }),
   created_at: integer('created_at', { mode: 'timestamp' })
     .notNull()
     .$defaultFn(() => new Date()),
+  updated_at: integer('updated_at', { mode: 'timestamp' })
+    .notNull()
+    .$defaultFn(() => new Date()),
+})
+
+/**
+ * Document Items table - Items within a document
+ */
+export const documentItems = sqliteTable('document_items', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  document_id: text('document_id').references(() => documents.id).notNull(),
+  product_id: text('product_id').references(() => products.id).notNull(),
+  quantity: integer('quantity').notNull(),
+  unit_price: real('unit_price').notNull(), // At time of document
+  total_price: real('total_price').notNull(),
+  notes: text('notes'),
 })
 
 // ============================================================================
@@ -362,8 +409,8 @@ export const notifications = sqliteTable('notifications', {
   user_id: text('user_id').references(() => users.id).notNull(),
   title: text('title').notNull(),
   message: text('message').notNull(),
-  type: text('type', { 
-    enum: ['info', 'warning', 'error', 'success'] 
+  type: text('type', {
+    enum: ['info', 'warning', 'error', 'success']
   }).notNull().default('info'),
   read: integer('read', { mode: 'boolean' }).notNull().default(false),
   created_at: integer('created_at', { mode: 'timestamp' })

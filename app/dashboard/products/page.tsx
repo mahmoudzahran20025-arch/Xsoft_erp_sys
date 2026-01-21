@@ -1,19 +1,28 @@
 import { Suspense } from 'react'
-import { api } from '@/lib/api-client'
-import { ProductList } from '@/components/products/product-list'
+import { ProductsContainer } from './products-container'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Plus, Upload } from 'lucide-react'
 import Link from 'next/link'
 
-export default async function ProductsPage() {
-  // Fetch products and categories from Worker API instead of Server Actions
-  const [productsResponse, categoriesResponse] = await Promise.all([
-    api.get('/api/products'),
-    api.get('/api/categories')
-  ])
-  const products = productsResponse.data || productsResponse.products || []
-  const categories = categoriesResponse.data || categoriesResponse.categories || []
+export const metadata = {
+  title: 'Products | Inventory ERP',
+  description: 'Manage product catalog and inventory items',
+}
 
+function ProductsSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-4">
+        {[...Array(8)].map((_, i) => (
+          <Skeleton key={i} className="h-48 rounded-lg" />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export default function ProductsPage() {
   return (
     <div className="container mx-auto py-6 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -39,8 +48,8 @@ export default async function ProductsPage() {
         </div>
       </div>
 
-      <Suspense fallback={<div>Loading products...</div>}>
-        <ProductList products={products} categories={categories} />
+      <Suspense fallback={<ProductsSkeleton />}>
+        <ProductsContainer />
       </Suspense>
     </div>
   )

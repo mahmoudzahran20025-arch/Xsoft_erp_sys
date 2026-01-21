@@ -15,7 +15,7 @@ import * as branchService from '../services/branches';
  */
 function validateBranchData(data: any): { valid: boolean; errors?: Record<string, string> } {
   const errors: Record<string, string> = {};
-  
+
   // Validate code
   if (!data.code || typeof data.code !== 'string' || data.code.trim().length === 0) {
     errors.code = 'Branch code is required';
@@ -24,21 +24,21 @@ function validateBranchData(data: any): { valid: boolean; errors?: Record<string
   } else if (!/^[A-Z0-9-]+$/i.test(data.code)) {
     errors.code = 'Branch code must contain only letters, numbers, and hyphens';
   }
-  
+
   // Validate name
   if (!data.name || typeof data.name !== 'string' || data.name.trim().length === 0) {
     errors.name = 'Branch name is required';
   }
-  
+
   // Validate status (if provided)
   if (data.status && !['active', 'inactive'].includes(data.status)) {
     errors.status = 'Status must be either active or inactive';
   }
-  
+
   if (Object.keys(errors).length > 0) {
     return { valid: false, errors };
   }
-  
+
   return { valid: true };
 }
 
@@ -57,7 +57,7 @@ function sanitizeBranchData(data: any): any {
  * Register branch routes
  */
 export function registerBranchRoutes(router: Router): void {
-  router.get('/api/branches', requirePermission('branches:read')(async (_request: AuthenticatedRequest, env: Env) => {
+  router.get('/api/branches', requirePermission('branches.read')(async (_request: AuthenticatedRequest, env: Env) => {
     try {
       const branches = await branchService.list(env);
       return successResponse(branches);
@@ -67,7 +67,7 @@ export function registerBranchRoutes(router: Router): void {
     }
   }));
 
-  router.get('/api/branches/:id', requirePermission('branches:read')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
+  router.get('/api/branches/:id', requirePermission('branches.read')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
     try {
       const branch = await branchService.get(env, params!.id);
       if (!branch) {
@@ -82,7 +82,7 @@ export function registerBranchRoutes(router: Router): void {
 
   router.post(
     '/api/branches',
-    requirePermission('branches:write')(
+    requirePermission('branches.write')(
       auditLog('branch', 'create')(async (request: AuthenticatedRequest, env: Env) => {
         try {
           const body: any = await request.json();
@@ -107,7 +107,7 @@ export function registerBranchRoutes(router: Router): void {
   router.put(
     '/api/branches/:id',
     preventApprovedModification('branch')(
-      requirePermission('branches:write')(
+      requirePermission('branches.write')(
         auditLog('branch', 'update')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
           try {
             const body: any = await request.json();
@@ -130,7 +130,7 @@ export function registerBranchRoutes(router: Router): void {
   router.delete(
     '/api/branches/:id',
     preventApprovedModification('branch')(
-      requirePermission('branches:write')(
+      requirePermission('branches.write')(
         auditLog('branch', 'delete')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
           try {
             await branchService.remove(env, params!.id);

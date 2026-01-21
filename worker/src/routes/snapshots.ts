@@ -24,7 +24,7 @@ function parseSnapshotFilters(body: any): snapshotService.SnapshotFilters {
 }
 
 export function registerSnapshotRoutes(router: Router): void {
-  router.post('/api/snapshots', requirePermission('inventory:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.post('/api/snapshots', requirePermission('inventory.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const body: any = await request.json();
       const filters = parseSnapshotFilters(body);
@@ -36,7 +36,7 @@ export function registerSnapshotRoutes(router: Router): void {
     }
   }));
 
-  router.get('/api/snapshots/:id', requirePermission('inventory:read')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
+  router.get('/api/snapshots/:id', requirePermission('inventory.read')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
     try {
       const snapshot = await snapshotService.getSnapshotById(env, params!.id);
       if (!snapshot) {
@@ -51,7 +51,7 @@ export function registerSnapshotRoutes(router: Router): void {
 
   router.post(
     '/api/snapshots/morning',
-    requirePermission('inventory:write')(
+    requirePermission('inventory.write')(
       auditLog('inventory_snapshot', 'create')(async (request: AuthenticatedRequest, env: Env) => {
         try {
           const body: any = await request.json();
@@ -76,7 +76,7 @@ export function registerSnapshotRoutes(router: Router): void {
 
   router.post(
     '/api/snapshots/:id/evening',
-    requirePermission('inventory:write')(
+    requirePermission('inventory.write')(
       auditLog('inventory_snapshot', 'update')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
         try {
           const body: any = await request.json();
@@ -103,7 +103,7 @@ export function registerSnapshotRoutes(router: Router): void {
 
   router.put(
     '/api/snapshots/:id',
-    requirePermission('inventory:write')(
+    requirePermission('inventory.write')(
       auditLog('inventory_snapshot', 'update')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
         try {
           const body: any = await request.json();
@@ -128,7 +128,7 @@ export function registerSnapshotRoutes(router: Router): void {
 
   router.post(
     '/api/snapshots/:id/approve',
-    requirePermission('inventory:write')(
+    requirePermission('inventory.write')(
       auditLog('inventory_snapshot', 'update')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
         try {
           const approved = await snapshotService.approveSnapshot(env, params!.id, request.userId!);
@@ -146,7 +146,7 @@ export function registerSnapshotRoutes(router: Router): void {
 
   router.post(
     '/api/snapshots/bulk',
-    requirePermission('inventory:write')(
+    requirePermission('inventory.write')(
       auditLog('inventory_snapshot', 'create')(async (request: AuthenticatedRequest, env: Env) => {
         try {
           const body: any = await request.json();

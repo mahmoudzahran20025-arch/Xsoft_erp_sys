@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as workflowService from './workflow';
 import * as auditService from './audit';
 import { Env } from '../types/env';
-import { UserRole } from '../types/roles';
+import type { UserRole } from '../auth-constants';
 import { WorkflowStatus } from '../types/workflow';
 
 // Mock dependencies
@@ -48,7 +48,7 @@ describe('Workflow Service', () => {
       }),
     });
 
-    const user = { id: 'user-1', role: UserRole.BRANCH_MANAGER, ip_address: '127.0.0.1' };
+    const user = { id: 'user-1', role: 'Manager' as UserRole, ip_address: '127.0.0.1' };
     const result = await workflowService.transitionStatus({} as Env, 'documents', 'doc-1', WorkflowStatus.SUBMITTED, user);
 
     expect(result.status).toBe('submitted');
@@ -57,13 +57,13 @@ describe('Workflow Service', () => {
 
   it('should throw an error for an invalid status transition', async () => {
     mockDb.where.mockResolvedValueOnce([{ id: 'doc-1', status: 'draft' }]);
-    const user = { id: 'user-1', role: UserRole.BRANCH_MANAGER, ip_address: '127.0.0.1' };
+    const user = { id: 'user-1', role: 'Manager' as UserRole, ip_address: '127.0.0.1' };
     await expect(workflowService.transitionStatus({} as Env, 'documents', 'doc-1', WorkflowStatus.APPROVED, user)).rejects.toThrow('Invalid status transition from draft to approved');
   });
 
   it('should throw an error if user does not have permission to approve', async () => {
     mockDb.where.mockResolvedValueOnce([{ id: 'doc-1', status: 'submitted' }]);
-    const user = { id: 'user-2', role: UserRole.VIEWER, ip_address: '127.0.0.1' };
+    const user = { id: 'user-2', role: 'Staff' as UserRole, ip_address: '127.0.0.1' };
     await expect(workflowService.transitionStatus({} as Env, 'documents', 'doc-1', WorkflowStatus.APPROVED, user)).rejects.toThrow('User does not have permission to approve');
   });
 });

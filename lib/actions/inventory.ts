@@ -74,15 +74,15 @@ export async function getInventoryMovements(
     page?: number
     limit?: number
   } = {}
-): Promise<{ success: boolean; data?: InventoryMovement[]; error?: string }> {
+): Promise<{ success: boolean; data?: InventoryMovement[]; meta?: any; aggregations?: any; error?: string }> {
   try {
     const response = await api.post('/api/inventory/movements', { filters })
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch inventory movements')
+      throw new Error(response.error?.message || 'Failed to fetch inventory movements')
     }
 
-    return { success: true, data: response.data }
+    return { success: true, data: response.data, meta: response.meta, aggregations: response.aggregations }
   } catch (error) {
     console.error('Error fetching inventory movements:', error)
     return {
@@ -106,7 +106,7 @@ export async function createInventoryMovement(
     const response = await api.post('/api/inventory/movements', validatedData)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to create inventory movement')
+      throw new Error(response.error?.message || 'Failed to create inventory movement')
     }
 
     revalidatePath('/dashboard/inventory')
@@ -133,15 +133,22 @@ export async function getCurrentInventory(
     page?: number
     limit?: number
   } = {}
-): Promise<{ success: boolean; data?: any[]; error?: string }> {
+): Promise<{ success: boolean; data?: any[]; meta?: any; aggregations?: any; error?: string }> {
   try {
-    const response = await api.post('/api/inventory/current', { filters })
+    const params = new URLSearchParams()
+    if (filters.branch_id) params.set('branch_id', filters.branch_id)
+    if (filters.category_id) params.set('category_id', filters.category_id)
+    if (typeof filters.low_stock === 'boolean') params.set('low_stock', String(filters.low_stock))
+    if (filters.page) params.set('page', String(filters.page))
+    if (filters.limit) params.set('limit', String(filters.limit))
+    const query = params.toString()
+    const response = await api.get(`/api/inventory/current${query ? `?${query}` : ''}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch current inventory')
+      throw new Error(response.error?.message || 'Failed to fetch current inventory')
     }
 
-    return { success: true, data: response.data }
+    return { success: true, data: response.data, meta: response.meta, aggregations: response.aggregations }
   } catch (error) {
     console.error('Error fetching current inventory:', error)
     return {
@@ -161,7 +168,7 @@ export async function getInventoryStats(
     const response = await api.get(`/api/inventory/stats${branch_id ? `?branch_id=${branch_id}` : ''}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch inventory statistics')
+      throw new Error(response.error?.message || 'Failed to fetch inventory statistics')
     }
 
     return { success: true, data: response.data }
@@ -184,7 +191,7 @@ export async function getBranchInventoryBalances(
     const response = await api.get(`/api/inventory/branch-balances?branch_id=${branchId}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch branch inventory balances')
+      throw new Error(response.error?.message || 'Failed to fetch branch inventory balances')
     }
 
     return { success: true, data: response.data }
@@ -215,7 +222,7 @@ export async function adjustInventory(
     })
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to adjust inventory')
+      throw new Error(response.error?.message || 'Failed to adjust inventory')
     }
 
     revalidatePath('/dashboard/inventory')

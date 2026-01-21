@@ -3,10 +3,10 @@
 import { useState } from 'react'
 import { type CategoryNode } from '@/lib/actions/categories'
 import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
 import { Badge } from '@/components/ui/badge'
-import { Edit, Trash2, ChevronRight, ChevronDown } from 'lucide-react'
-import { deleteCategory } from '@/lib/actions/categories'
-import { toast } from 'sonner'
+import { Edit, Trash2, ChevronRight, ChevronDown, Plus } from 'lucide-react'
+import { useDeleteCategory } from '@/lib/hooks/use-categories'
 import { useRouter } from 'next/navigation'
 import {
   AlertDialog,
@@ -26,27 +26,19 @@ interface CategoryTreeProps {
 export function CategoryTree({ categories }: CategoryTreeProps) {
   const router = useRouter()
   const [deleteId, setDeleteId] = useState<string | null>(null)
-  const [isDeleting, setIsDeleting] = useState(false)
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
 
-  const handleDelete = async () => {
+  const { mutate: deleteCategoryMutation, isPending: isDeleting } = useDeleteCategory()
+
+  const handleDelete = () => {
     if (!deleteId) return
 
-    setIsDeleting(true)
-    try {
-      const result = await deleteCategory(deleteId)
-      if (result.success) {
-        toast.success('Category deleted successfully')
-        router.refresh()
-      } else {
-        toast.error(result.error || 'Failed to delete category')
-      }
-    } catch {
-      toast.error('An error occurred while deleting the category')
-    } finally {
-      setIsDeleting(false)
-      setDeleteId(null)
-    }
+    deleteCategoryMutation(deleteId, {
+      onSuccess: () => {
+        setDeleteId(null)
+      },
+      // Error handled in hook
+    })
   }
 
   const toggleExpand = (id: string) => {
@@ -123,9 +115,15 @@ export function CategoryTree({ categories }: CategoryTreeProps) {
     <>
       <div className="rounded-md border bg-card">
         {categories.length === 0 ? (
-          <div className="p-8 text-center text-muted-foreground">
-            No categories found. Create your first category to get started.
-          </div>
+          <EmptyState
+            title="No categories found"
+            description="Create your first category to get started."
+            action={{
+              label: "Add Category",
+              onClick: () => router.push('/dashboard/categories/new'),
+              icon: Plus
+            }}
+          />
         ) : (
           <div className="p-2">
             {categories.map((category) => renderCategory(category))}

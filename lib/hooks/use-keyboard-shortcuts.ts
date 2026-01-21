@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useCallback } from 'react'
+import { useEffect, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 
 /**
@@ -59,7 +59,7 @@ export function useKeyboardShortcuts(shortcuts: KeyboardShortcut[]) {
 export function useGlobalKeyboardShortcuts() {
   const router = useRouter()
 
-  const shortcuts: KeyboardShortcut[] = [
+  const shortcuts: KeyboardShortcut[] = useMemo(() => [
     {
       key: 'h',
       ctrl: true,
@@ -112,7 +112,7 @@ export function useGlobalKeyboardShortcuts() {
         window.dispatchEvent(event)
       },
     },
-  ]
+  ], [router])
 
   useKeyboardShortcuts(shortcuts)
 

@@ -1,6 +1,16 @@
 'use server'
 
 import { auth } from '@clerk/nextjs/server'
+import { shouldSkipAuth, DEV_MOCK_USER } from '@/lib/config'
+
+// Auth helper that respects dev mode bypass
+async function getServerUserId(): Promise<string | null> {
+  if (shouldSkipAuth()) {
+    return DEV_MOCK_USER.clerk_id
+  }
+  const { userId } = await auth()
+  return userId
+}
 import { api } from '@/lib/api-client'
 
 // ============================================================================
@@ -57,7 +67,30 @@ export interface VarianceReportItem {
   expected_closing: number
   actual_closing: number
   variance: number
+  variance: number
   variance_percentage: number
+}
+
+export interface DashboardKPIs {
+  today_sales: number
+  today_transactions: number
+  active_shifts: number
+  low_stock_alerts: number
+  pending_approvals: number
+  recent_sales: {
+    id: string
+    sale_number: string
+    sale_date: string
+    total_amount: number
+    branch_name: string
+    cashier_name: string
+  }[]
+  top_products_today: {
+    product_id: string
+    product_name: string
+    quantity_sold: number
+    revenue: number
+  }[]
 }
 
 // ============================================================================
@@ -262,6 +295,36 @@ export async function exportSalesReport(
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to export sales report',
+    }
+  }
+}
+
+// ============================================================================
+// Dashboard Summary
+// ============================================================================
+
+export async function getReportSummary(
+  filters: ReportFilters = {}
+): Promise<{ success: boolean; data?: DashboardKPIs; error?: string }> {
+  try {
+    const { userId } = await auth()
+    if (!userId) {
+      return { success: false, error: 'Unauthorized' }
+    }
+
+    // Get data from worker API
+    const response = await api.get('/api/reports/dashboard')
+
+    if (!response.success) {
+      throw new Error(response.error?.message || 'Failed to fetch dashboard summary')
+    }
+
+    return { success: true, data: response.data }
+  } catch (error) {
+    console.error('Error fetching dashboard summary:', error)
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to fetch dashboard summary',
     }
   }
 }

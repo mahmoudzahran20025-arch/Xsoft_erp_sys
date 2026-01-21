@@ -86,7 +86,7 @@ const saleSchema = z.object({
  */
 export async function getSales(
   filters: SaleFilters = {}
-): Promise<{ success: boolean; data?: Sale[]; error?: string }> {
+): Promise<{ success: boolean; data?: Sale[]; meta?: any; aggregations?: any; error?: string }> {
   try {
     const params = new URLSearchParams()
     if (filters.branch_id) params.set('branch_id', filters.branch_id)
@@ -101,10 +101,10 @@ export async function getSales(
     const response = await api.get(`/api/sales${query ? `?${query}` : ''}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch sales')
+      throw new Error(response.error?.message || 'Failed to fetch sales')
     }
 
-    return { success: true, data: response.data }
+    return { success: true, data: response.data, meta: response.meta, aggregations: response.aggregations }
   } catch (error) {
     console.error('Error fetching sales:', error)
     return {
@@ -124,7 +124,7 @@ export async function getSaleById(
     const response = await api.get(`/api/sales/${saleId}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch sale')
+      throw new Error(response.error?.message || 'Failed to fetch sale')
     }
 
     return { success: true, data: response.data }
@@ -151,7 +151,7 @@ export async function createSale(
     const response = await api.post('/api/sales', validatedData)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to create sale')
+      throw new Error(response.error?.message || 'Failed to create sale')
     }
 
     revalidatePath('/dashboard/sales')
@@ -178,7 +178,7 @@ export async function updateSale(
     const response = await api.put(`/api/sales/${saleId}`, data)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to update sale')
+      throw new Error(response.error?.message || 'Failed to update sale')
     }
 
     revalidatePath('/dashboard/sales')
@@ -204,7 +204,7 @@ export async function cancelSale(
     const response = await api.post(`/api/sales/${saleId}/cancel`, { reason })
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to cancel sale')
+      throw new Error(response.error?.message || 'Failed to cancel sale')
     }
 
     revalidatePath('/dashboard/sales')
@@ -234,7 +234,7 @@ export async function getSalesStats(
     const response = await api.post('/api/sales/stats', { filters })
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch sales statistics')
+      throw new Error(response.error?.message || 'Failed to fetch sales statistics')
     }
 
     return { success: true, data: response.data }
@@ -261,7 +261,7 @@ export async function getSalesSummary(
     const response = await api.post('/api/sales/summary', { filters })
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch sales summary')
+      throw new Error(response.error?.message || 'Failed to fetch sales summary')
     }
 
     return { success: true, data: response.data }
@@ -284,7 +284,7 @@ export async function getSalesByShift(
     const response = await api.get(`/api/sales/shift/${shiftId}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch sales by shift')
+      throw new Error(response.error?.message || 'Failed to fetch sales by shift')
     }
 
     return { success: true, data: response.data }

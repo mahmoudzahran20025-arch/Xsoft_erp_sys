@@ -1,12 +1,11 @@
 'use client'
 
-import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { productSchema } from '@/lib/validation/schemas'
-import { createProduct, updateProduct } from '@/lib/actions/products'
+import { useCreateProduct, useUpdateProduct } from '@/lib/hooks/use-products'
 import { type Product, type Category } from '@/db/schema'
 import { Button } from '@/components/ui/button'
 import {
@@ -27,7 +26,6 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
 
 interface ProductFormProps {
@@ -40,7 +38,8 @@ type ProductFormValues = z.infer<typeof productSchema>
 
 export function ProductForm({ product, categories, mode }: ProductFormProps) {
   const router = useRouter()
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  const createProduct = useCreateProduct()
+  const updateProduct = useUpdateProduct()
 
   const form = useForm<ProductFormValues>({
     resolver: zodResolver(productSchema),
@@ -58,32 +57,26 @@ export function ProductForm({ product, categories, mode }: ProductFormProps) {
     },
   })
 
+  // Determine if performing an operation
+  const isPending = createProduct.isPending || updateProduct.isPending
+
   const onSubmit = async (data: ProductFormValues) => {
-    setIsSubmitting(true)
     try {
-      let result
       if (mode === 'create') {
-        result = await createProduct(data)
+        await createProduct.mutateAsync(data)
       } else if (product) {
-        result = await updateProduct(product.id, data)
+        // Only send changed fields or full object? The hook expects UpdateProductData
+        // We'll send full data for now as schema matches
+        await updateProduct.mutateAsync({ id: product.id, data })
       }
 
-      if (result?.success) {
-        toast.success(
-          mode === 'create'
-            ? 'Product created successfully'
-            : 'Product updated successfully'
-        )
-        router.push('/dashboard/products')
-        router.refresh()
-      } else {
-        toast.error(result?.error || 'An error occurred')
-      }
+      router.push('/dashboard/products')
+      // router.refresh() is not needed if we invalidate queries properly, 
+      // but if this page uses server components higher up, it might be.
+      // Since we are moving to client-side data fetching, invalidation is enough.
     } catch (error) {
-      toast.error('An unexpected error occurred')
+      // Error handled by hook toast
       console.error('Form submission error:', error)
-    } finally {
-      setIsSubmitting(false)
     }
   }
 
@@ -307,12 +300,12 @@ export function ProductForm({ product, categories, mode }: ProductFormProps) {
             type="button"
             variant="outline"
             onClick={() => router.push('/dashboard/products')}
-            disabled={isSubmitting}
+            disabled={isPending}
           >
             Cancel
           </Button>
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          <Button type="submit" disabled={isPending}>
+            {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {mode === 'create' ? 'Create Product' : 'Update Product'}
           </Button>
         </div>

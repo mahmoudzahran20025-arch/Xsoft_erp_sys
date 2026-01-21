@@ -3,6 +3,7 @@
 import { api } from '@/lib/api-client'
 import { auth } from '@clerk/nextjs/server'
 import { revalidatePath } from 'next/cache'
+import { shouldSkipAuth, DEV_MOCK_USER } from '@/lib/config'
 
 // ============================================================================
 // Types
@@ -30,6 +31,21 @@ export interface UpdateBranchData {
 }
 
 // ============================================================================
+// Auth Helper
+// ============================================================================
+
+/**
+ * Get user ID respecting dev mode bypass
+ */
+async function getServerUserId(): Promise<string | null> {
+  if (shouldSkipAuth()) {
+    return DEV_MOCK_USER.clerk_id
+  }
+  const { userId } = await auth()
+  return userId
+}
+
+// ============================================================================
 // Branch Functions
 // ============================================================================
 
@@ -38,7 +54,7 @@ export interface UpdateBranchData {
  */
 export async function getBranches(): Promise<{ success: boolean; data?: Branch[]; error?: string }> {
   try {
-    const { userId } = await auth()
+    const userId = await getServerUserId()
     if (!userId) {
       return { success: false, error: 'Unauthorized' }
     }
@@ -46,7 +62,7 @@ export async function getBranches(): Promise<{ success: boolean; data?: Branch[]
     const response = await api.get('/api/branches')
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch branches')
+      throw new Error(response.error?.message || 'Failed to fetch branches')
     }
 
     return { success: true, data: response.data }
@@ -66,7 +82,7 @@ export async function getBranchById(
   branchId: string
 ): Promise<{ success: boolean; data?: Branch; error?: string }> {
   try {
-    const { userId } = await auth()
+    const userId = await getServerUserId()
     if (!userId) {
       return { success: false, error: 'Unauthorized' }
     }
@@ -74,7 +90,7 @@ export async function getBranchById(
     const response = await api.get(`/api/branches/${branchId}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch branch')
+      throw new Error(response.error?.message || 'Failed to fetch branch')
     }
 
     return { success: true, data: response.data }
@@ -94,7 +110,7 @@ export async function createBranch(
   data: CreateBranchData
 ): Promise<{ success: boolean; data?: Branch; error?: string }> {
   try {
-    const { userId } = await auth()
+    const userId = await getServerUserId()
     if (!userId) {
       return { success: false, error: 'Unauthorized' }
     }
@@ -102,7 +118,7 @@ export async function createBranch(
     const response = await api.post('/api/branches', data)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to create branch')
+      throw new Error(response.error?.message || 'Failed to create branch')
     }
 
     revalidatePath('/dashboard/branches')
@@ -125,7 +141,7 @@ export async function updateBranch(
   data: UpdateBranchData
 ): Promise<{ success: boolean; data?: Branch; error?: string }> {
   try {
-    const { userId } = await auth()
+    const userId = await getServerUserId()
     if (!userId) {
       return { success: false, error: 'Unauthorized' }
     }
@@ -133,7 +149,7 @@ export async function updateBranch(
     const response = await api.put(`/api/branches/${branchId}`, data)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to update branch')
+      throw new Error(response.error?.message || 'Failed to update branch')
     }
 
     revalidatePath('/dashboard/branches')
@@ -155,7 +171,7 @@ export async function deleteBranch(
   branchId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const { userId } = await auth()
+    const userId = await getServerUserId()
     if (!userId) {
       return { success: false, error: 'Unauthorized' }
     }
@@ -163,7 +179,7 @@ export async function deleteBranch(
     const response = await api.delete(`/api/branches/${branchId}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to delete branch')
+      throw new Error(response.error?.message || 'Failed to delete branch')
     }
 
     revalidatePath('/dashboard/branches')

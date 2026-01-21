@@ -3,6 +3,16 @@
 import { api } from '@/lib/api-client'
 import { auth } from '@clerk/nextjs/server'
 import { revalidatePath } from 'next/cache'
+import { shouldSkipAuth, DEV_MOCK_USER } from '@/lib/config'
+
+// Auth helper that respects dev mode bypass
+async function getServerUserId(): Promise<string | null> {
+  if (shouldSkipAuth()) {
+    return DEV_MOCK_USER.clerk_id
+  }
+  const { userId } = await auth()
+  return userId
+}
 import { z } from 'zod'
 
 // ============================================================================
@@ -19,6 +29,13 @@ export interface Category {
   updated_at: string
 }
 
+export interface CategoryNode {
+  id: string
+  name: string
+  active: boolean
+  children: CategoryNode[]
+}
+
 export interface CreateCategoryData {
   name: string
   description?: string
@@ -31,6 +48,27 @@ export interface UpdateCategoryData {
   description?: string
   parent_id?: string
   status?: 'active' | 'inactive'
+}
+
+/**
+ * Get category tree
+ */
+export async function getCategoryTree(): Promise<{ success: boolean; data?: CategoryNode[]; error?: string }> {
+  try {
+    const response = await api.get('/api/categories?hierarchical=true')
+
+    if (!response.success) {
+      throw new Error(response.error?.message || 'Failed to fetch category tree')
+    }
+
+    return { success: true, data: response.data }
+  } catch (error) {
+    console.error('Error fetching category tree:', error)
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to fetch category tree',
+    }
+  }
 }
 
 // ============================================================================
@@ -58,7 +96,7 @@ export async function getCategories(
     const response = await api.get(`/api/categories${includeInactive ? '?include_inactive=true' : ''}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch categories')
+      throw new Error(response.error?.message || 'Failed to fetch categories')
     }
 
     return { success: true, data: response.data }
@@ -81,7 +119,7 @@ export async function getCategoryById(
     const response = await api.get(`/api/categories/${categoryId}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch category')
+      throw new Error(response.error?.message || 'Failed to fetch category')
     }
 
     return { success: true, data: response.data }
@@ -106,7 +144,7 @@ export async function createCategory(
     const response = await api.post('/api/categories', validatedData)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to create category')
+      throw new Error(response.error?.message || 'Failed to create category')
     }
 
     revalidatePath('/dashboard/categories')
@@ -132,7 +170,7 @@ export async function updateCategory(
     const response = await api.put(`/api/categories/${categoryId}`, data)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to update category')
+      throw new Error(response.error?.message || 'Failed to update category')
     }
 
     revalidatePath('/dashboard/categories')
@@ -157,7 +195,7 @@ export async function deleteCategory(
     const response = await api.delete(`/api/categories/${categoryId}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to delete category')
+      throw new Error(response.error?.message || 'Failed to delete category')
     }
 
     revalidatePath('/dashboard/categories')

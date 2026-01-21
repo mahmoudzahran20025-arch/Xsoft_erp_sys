@@ -17,11 +17,11 @@ import { formatDistanceToNow } from 'date-fns'
 
 export interface Notification {
   id: string
-  type: 'approval_required' | 'variance_alert' | 'low_stock' | 'task_assigned' | 'shift_variance'
+  notification_type: 'approval_required' | 'variance_alert' | 'low_stock' | 'task_assigned' | 'shift_variance'
   title: string
   message: string
   is_read: boolean
-  created_at: Date
+  created_at: string | Date
   related_entity_type?: string
   related_entity_id?: string
 }
@@ -43,7 +43,7 @@ export function NotificationCenter({
 }: NotificationCenterProps) {
   const unreadCount = notifications.filter((n) => !n.is_read).length
 
-  const getNotificationIcon = (type: Notification['type']) => {
+  const getNotificationIcon = (type: Notification['notification_type']) => {
     switch (type) {
       case 'approval_required':
         return '📋'
@@ -60,7 +60,7 @@ export function NotificationCenter({
     }
   }
 
-  const getNotificationColor = (type: Notification['type']) => {
+  const getNotificationColor = (type: Notification['notification_type']) => {
     switch (type) {
       case 'approval_required':
         return 'text-blue-600'
@@ -164,8 +164,8 @@ interface NotificationItemProps {
   notification: Notification
   onClick: () => void
   onMarkAsRead: () => void
-  getIcon: (type: Notification['type']) => string
-  getColor: (type: Notification['type']) => string
+  getIcon: (type: Notification['notification_type']) => string
+  getColor: (type: Notification['notification_type']) => string
 }
 
 function NotificationItem({
@@ -182,7 +182,7 @@ function NotificationItem({
       onClick={onClick}
     >
       <div className="flex-shrink-0 text-2xl">
-        {getIcon(notification.type)}
+        {getIcon(notification.notification_type)}
       </div>
       <div className="flex-1 space-y-1">
         <div className="flex items-start justify-between gap-2">

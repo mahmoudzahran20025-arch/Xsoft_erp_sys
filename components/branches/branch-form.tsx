@@ -1,12 +1,11 @@
 'use client'
 
-import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { branchSchema } from '@/lib/validation/schemas'
-import { createBranch, updateBranch } from '@/lib/actions/branches'
+import { useCreateBranch, useUpdateBranch } from '@/lib/hooks/use-branches'
 import { type Branch } from '@/db/schema'
 import { Button } from '@/components/ui/button'
 import {
@@ -26,7 +25,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
 
 interface BranchFormProps {
@@ -38,7 +36,8 @@ type BranchFormValues = z.infer<typeof branchSchema>
 
 export function BranchForm({ branch, mode }: BranchFormProps) {
   const router = useRouter()
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  const createBranch = useCreateBranch()
+  const updateBranch = useUpdateBranch()
 
   const form = useForm<BranchFormValues>({
     resolver: zodResolver(branchSchema),
@@ -49,32 +48,22 @@ export function BranchForm({ branch, mode }: BranchFormProps) {
     },
   })
 
+  // Determine if performing an operation
+  const isPending = createBranch.isPending || updateBranch.isPending
+
   const onSubmit = async (data: BranchFormValues) => {
-    setIsSubmitting(true)
     try {
-      let result
       if (mode === 'create') {
-        result = await createBranch(data)
+        await createBranch.mutateAsync(data)
       } else if (branch) {
-        result = await updateBranch(branch.id, data)
+        await updateBranch.mutateAsync({ id: branch.id, data })
       }
 
-      if (result?.success) {
-        toast.success(
-          mode === 'create'
-            ? 'Branch created successfully'
-            : 'Branch updated successfully'
-        )
-        router.push('/dashboard/branches')
-        router.refresh()
-      } else {
-        toast.error(result?.error || 'An error occurred')
-      }
+      router.push('/dashboard/branches')
+      // router.refresh() not needed with query invalidation
     } catch (error) {
-      toast.error('An unexpected error occurred')
+      // Error handled by hook toast
       console.error('Form submission error:', error)
-    } finally {
-      setIsSubmitting(false)
     }
   }
 
@@ -150,12 +139,12 @@ export function BranchForm({ branch, mode }: BranchFormProps) {
             type="button"
             variant="outline"
             onClick={() => router.push('/dashboard/branches')}
-            disabled={isSubmitting}
+            disabled={isPending}
           >
             Cancel
           </Button>
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          <Button type="submit" disabled={isPending}>
+            {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {mode === 'create' ? 'Create Branch' : 'Update Branch'}
           </Button>
         </div>

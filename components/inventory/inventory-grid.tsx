@@ -20,21 +20,30 @@ import type { ColumnDef } from '@tanstack/react-table'
 // ============================================================================
 
 interface InventoryItem {
-  id: string
-  code: string
-  name: string
-  unit: string
-  cost_price: number
-  selling_price: number
-  reorder_point: number | null
+  product_id: string
+  product_code: string
+  product_name: string
   category_id: string | null
-  current_balance: number
-  last_movement_at: Date | null
-  is_low_stock: boolean
+  category_name: string | null
+  branch_id: string
+  branch_name: string | null
+  current_quantity: number
+  min_quantity: number | null
+  max_quantity: number | null
+  status: 'optimal' | 'low' | 'overstocked' | 'out'
+  last_movement_date: string | null
+  cost_price: number
 }
 
 interface InventoryGridProps {
   data: InventoryItem[]
+  aggregations?: {
+    total_products?: number
+    total_stock_value?: number
+    low_stock_items?: number
+    out_of_stock_items?: number
+    overstocked_items?: number
+  }
   loading?: boolean
   onRefresh?: () => void
 }
@@ -53,7 +62,7 @@ interface InventoryGridProps {
  * - Low stock indicators
  * - Frozen headers
  */
-export function InventoryGrid({ data, loading = false, onRefresh }: InventoryGridProps) {
+export function InventoryGrid({ data, aggregations, loading = false, onRefresh }: InventoryGridProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const [stockFilter, setStockFilter] = useState<'all' | 'low' | 'in-stock'>('all')
 
@@ -66,16 +75,16 @@ export function InventoryGrid({ data, loading = false, onRefresh }: InventoryGri
       const query = searchQuery.toLowerCase()
       filtered = filtered.filter(
         (item) =>
-          item.name.toLowerCase().includes(query) ||
-          item.code.toLowerCase().includes(query)
+          item.product_name.toLowerCase().includes(query) ||
+          item.product_code.toLowerCase().includes(query)
       )
     }
 
     // Apply stock filter
     if (stockFilter === 'low') {
-      filtered = filtered.filter((item) => item.is_low_stock)
+      filtered = filtered.filter((item) => item.status === 'low')
     } else if (stockFilter === 'in-stock') {
-      filtered = filtered.filter((item) => !item.is_low_stock)
+      filtered = filtered.filter((item) => item.status === 'optimal')
     }
 
     return filtered
@@ -85,19 +94,19 @@ export function InventoryGrid({ data, loading = false, onRefresh }: InventoryGri
   const columns: ColumnDef<InventoryItem>[] = useMemo(
     () => [
       {
-        accessorKey: 'code',
+        accessorKey: 'product_code',
         header: 'CODE',
         cell: ({ row }) => (
-          <div className="font-medium">{row.original.code}</div>
+          <div className="font-medium">{row.original.product_code}</div>
         ),
       },
       {
-        accessorKey: 'name',
+        accessorKey: 'product_name',
         header: 'PRODUCT NAME',
         cell: ({ row }) => (
           <div className="flex items-center gap-2">
-            <span className="font-medium">{row.original.name}</span>
-            {row.original.is_low_stock && (
+            <span className="font-medium">{row.original.product_name}</span>
+            {row.original.status === 'low' && (
               <Badge variant="destructive" className="flex items-center gap-1">
                 <AlertTriangle className="h-3 w-3" />
                 Low Stock
@@ -107,24 +116,24 @@ export function InventoryGrid({ data, loading = false, onRefresh }: InventoryGri
         ),
       },
       {
-        accessorKey: 'current_balance',
+        accessorKey: 'current_quantity',
         header: 'CURRENT BALANCE',
         cell: ({ row }) => (
           <div
             className={`text-right font-semibold ${
-              row.original.is_low_stock ? 'text-red-600' : 'text-green-600'
+              row.original.status === 'low' ? 'text-red-600' : 'text-green-600'
             }`}
           >
-            {row.original.current_balance.toFixed(2)} {row.original.unit}
+            {row.original.current_quantity.toFixed(2)}
           </div>
         ),
       },
       {
-        accessorKey: 'reorder_point',
+        accessorKey: 'min_quantity',
         header: 'REORDER POINT',
         cell: ({ row }) => (
           <div className="text-right text-muted-foreground">
-            {(row.original.reorder_point ?? 0).toFixed(2)} {row.original.unit}
+            {(row.original.min_quantity ?? 0).toFixed(2)}
           </div>
         ),
       },
@@ -138,21 +147,12 @@ export function InventoryGrid({ data, loading = false, onRefresh }: InventoryGri
         ),
       },
       {
-        accessorKey: 'selling_price',
-        header: 'SELLING PRICE',
-        cell: ({ row }) => (
-          <div className="text-right font-medium">
-            ${row.original.selling_price.toFixed(2)}
-          </div>
-        ),
-      },
-      {
-        accessorKey: 'last_movement_at',
+        accessorKey: 'last_movement_date',
         header: 'LAST MOVEMENT',
         cell: ({ row }) => (
           <div className="text-sm text-muted-foreground">
-            {row.original.last_movement_at
-              ? new Date(row.original.last_movement_at).toLocaleDateString()
+            {row.original.last_movement_date
+              ? new Date(row.original.last_movement_date).toLocaleDateString()
               : 'No movements'}
           </div>
         ),
@@ -163,16 +163,14 @@ export function InventoryGrid({ data, loading = false, onRefresh }: InventoryGri
 
   // Export to CSV
   const handleExport = () => {
-    const headers = ['Code', 'Name', 'Balance', 'Unit', 'Reorder Point', 'Cost Price', 'Selling Price', 'Last Movement']
+    const headers = ['Code', 'Name', 'Balance', 'Min Quantity', 'Cost Price', 'Last Movement']
     const rows = filteredData.map((item) => [
-      item.code,
-      item.name,
-      item.current_balance.toFixed(2),
-      item.unit,
-      (item.reorder_point || 0).toFixed(2),
+      item.product_code,
+      item.product_name,
+      item.current_quantity.toFixed(2),
+      (item.min_quantity || 0).toFixed(2),
       item.cost_price.toFixed(2),
-      item.selling_price.toFixed(2),
-      item.last_movement_at ? new Date(item.last_movement_at).toLocaleDateString() : 'No movements',
+      item.last_movement_date ? new Date(item.last_movement_date).toLocaleDateString() : 'No movements',
     ])
 
     const csv = [headers, ...rows].map((row) => row.join(',')).join('\n')
@@ -230,21 +228,21 @@ export function InventoryGrid({ data, loading = false, onRefresh }: InventoryGri
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-lg border bg-card p-4">
           <div className="text-sm font-medium text-muted-foreground">Total Products</div>
-          <div className="text-2xl font-bold">{filteredData.length}</div>
+          <div className="text-2xl font-bold">{aggregations?.total_products ?? filteredData.length}</div>
         </div>
         <div className="rounded-lg border bg-card p-4">
           <div className="text-sm font-medium text-muted-foreground">Low Stock Items</div>
           <div className="text-2xl font-bold text-red-600">
-            {filteredData.filter((item) => item.is_low_stock).length}
+            {aggregations?.low_stock_items ?? filteredData.filter((item) => item.status === 'low').length}
           </div>
         </div>
         <div className="rounded-lg border bg-card p-4">
           <div className="text-sm font-medium text-muted-foreground">Total Value</div>
           <div className="text-2xl font-bold">
             $
-            {filteredData
-              .reduce((sum, item) => sum + item.current_balance * item.cost_price, 0)
-              .toFixed(2)}
+            {(aggregations?.total_stock_value ??
+              filteredData.reduce((sum, item) => sum + item.current_quantity * item.cost_price, 0)
+            ).toFixed(2)}
           </div>
         </div>
       </div>

@@ -1,0 +1,58 @@
+/**
+ * Shared Auth Module - Permissions
+ * NOTE: Duplicated in worker for build compatibility.
+ */
+
+export const PERMISSIONS = {
+    USERS_READ: 'users.read',
+    USERS_CREATE: 'users.create',
+    USERS_UPDATE: 'users.update',
+    USERS_DELETE: 'users.delete',
+    BRANCHES_READ: 'branches.read',
+    BRANCHES_WRITE: 'branches.write',
+    BRANCHES_MANAGE: 'branches.manage',
+    PRODUCTS_READ: 'products.read',
+    PRODUCTS_WRITE: 'products.write',
+    PRODUCTS_DELETE: 'products.delete',
+    CATEGORIES_READ: 'categories.read',
+    CATEGORIES_WRITE: 'categories.write',
+    INVENTORY_READ: 'inventory.read',
+    INVENTORY_WRITE: 'inventory.write',
+    INVENTORY_ADJUST: 'inventory.adjust',
+    SALES_READ: 'sales.read',
+    SALES_CREATE: 'sales.create',
+    SALES_REFUND: 'sales.refund',
+    SALES_DELETE: 'sales.delete',
+    SHIFTS_READ: 'shifts.read',
+    SHIFTS_WRITE: 'shifts.write',
+    SHIFTS_CLOSE: 'shifts.close',
+    SHIFTS_APPROVE: 'shifts.approve',
+    ATTENDANCE_READ: 'attendance.read',
+    ATTENDANCE_WRITE: 'attendance.write',
+    ATTENDANCE_ADJUST: 'attendance.adjust',
+    TASKS_READ: 'tasks.read',
+    TASKS_WRITE: 'tasks.write',
+    TASKS_DELETE: 'tasks.delete',
+    TASKS_ASSIGN: 'tasks.assign',
+    DOCUMENTS_READ: 'documents.read',
+    DOCUMENTS_WRITE: 'documents.write',
+    DOCUMENTS_APPROVE: 'documents.approve',
+    DOCUMENTS_DELETE: 'documents.delete',
+    REPORTS_READ: 'reports.read',
+    REPORTS_EXPORT: 'reports.export',
+    REPORTS_FINANCIAL: 'reports.financial',
+    PAYROLL_READ: 'payroll.read',
+    PAYROLL_WRITE: 'payroll.write',
+    PAYROLL_APPROVE: 'payroll.approve',
+    EXPENSES_READ: 'expenses.read',
+    EXPENSES_WRITE: 'expenses.write',
+    EXPENSES_APPROVE: 'expenses.approve',
+    AUDIT_READ: 'audit.read',
+    SETTINGS_READ: 'settings.read',
+    SETTINGS_WRITE: 'settings.write',
+    NOTIFICATIONS_READ: 'notifications.read',
+    NOTIFICATIONS_MANAGE: 'notifications.manage',
+} as const
+
+export type Permission = typeof PERMISSIONS[keyof typeof PERMISSIONS]
+export const ALL_PERMISSIONS = Object.values(PERMISSIONS) as Permission[]

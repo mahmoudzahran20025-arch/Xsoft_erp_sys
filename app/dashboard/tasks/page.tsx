@@ -1,42 +1,30 @@
 import { Suspense } from 'react'
-import { redirect } from 'next/navigation'
-import { api } from '@/lib/api-client'
-import { getCurrentUser } from '@/lib/auth'
 import { TasksView } from './tasks-view'
+import { Skeleton } from '@/components/ui/skeleton'
 
 export const metadata = {
   title: 'Tasks | Inventory ERP',
   description: 'Manage and track tasks',
 }
 
-async function getUser() {
-  const user = await getCurrentUser()
-  if (!user) {
-    redirect('/sign-in')
-  }
-
-  return user
+function TasksSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 md:grid-cols-4">
+        {[...Array(4)].map((_, i) => (
+          <Skeleton key={i} className="h-24 rounded-lg" />
+        ))}
+      </div>
+      <div className="space-y-2">
+        {[...Array(5)].map((_, i) => (
+          <Skeleton key={i} className="h-16 w-full" />
+        ))}
+      </div>
+    </div>
+  )
 }
 
-async function getUsersAndBranches() {
-  const [usersResponse, branchesResponse] = await Promise.all([
-    api.get('/api/users'),
-    api.get('/api/branches'),
-  ])
-
-  const users = (usersResponse as any).data || (usersResponse as any).users || []
-  const branches = (branchesResponse as any).data || (branchesResponse as any).branches || []
-
-  return {
-    users: users.map((u: any) => ({ id: u.id, full_name: u.full_name })),
-    branches: branches.map((b: any) => ({ id: b.id, name: b.name })),
-  }
-}
-
-export default async function TasksPage() {
-  const user = await getUser()
-  const { users: allUsers, branches: allBranches } = await getUsersAndBranches()
-
+export default function TasksPage() {
   return (
     <div className="space-y-6">
       <div>
@@ -46,12 +34,8 @@ export default async function TasksPage() {
         </p>
       </div>
 
-      <Suspense fallback={<div>Loading...</div>}>
-        <TasksView
-          user={user}
-          initialUsers={allUsers}
-          initialBranches={allBranches}
-        />
+      <Suspense fallback={<TasksSkeleton />}>
+        <TasksView />
       </Suspense>
     </div>
   )

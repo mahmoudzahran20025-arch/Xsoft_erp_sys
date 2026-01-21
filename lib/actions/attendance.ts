@@ -7,7 +7,7 @@ export async function checkIn(data: { branch_id: string; notes?: string }) {
   try {
     const response = await api.post('/api/attendance/check-in', data)
     if (!response.success) {
-      throw new Error(response.error || 'Failed to check in')
+      throw new Error(response.error?.message || 'Failed to check in')
     }
     revalidatePath('/dashboard/attendance')
     return { success: true, data: response.data }
@@ -31,7 +31,7 @@ export async function checkOut(attendanceId: string, notes?: string) {
       notes,
     })
     if (!response.success) {
-      throw new Error(response.error || 'Failed to check out')
+      throw new Error(response.error?.message || 'Failed to check out')
     }
     revalidatePath('/dashboard/attendance')
     return { success: true, data: response.data }
@@ -51,16 +51,16 @@ export async function getUserAttendance(
   userId: string,
   startDate?: Date,
   endDate?: Date
-) {
+): Promise<{ success: boolean; data?: any[]; meta?: any; aggregations?: any; error?: string }> {
   try {
     const params = new URLSearchParams({ user_id: userId })
     if (startDate) params.set('start_date', startDate.toISOString())
     if (endDate) params.set('end_date', endDate.toISOString())
     const response = await api.get(`/api/attendance?${params.toString()}`)
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch attendance')
+      throw new Error(response.error?.message || 'Failed to fetch attendance')
     }
-    return { success: true, data: response.data }
+    return { success: true, data: response.data, meta: response.meta, aggregations: response.aggregations }
   } catch (error) {
     console.error('Error fetching attendance:', error)
     return {
@@ -76,7 +76,7 @@ export async function getUserAttendance(
 export async function getBranchAttendance(
   branchId: string,
   date?: Date
-) {
+): Promise<{ success: boolean; data?: any[]; meta?: any; aggregations?: any; error?: string }> {
   try {
     const params = new URLSearchParams({ branch_id: branchId })
     if (date) {
@@ -85,9 +85,9 @@ export async function getBranchAttendance(
     }
     const response = await api.get(`/api/attendance?${params.toString()}`)
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch branch attendance')
+      throw new Error(response.error?.message || 'Failed to fetch branch attendance')
     }
-    return { success: true, data: response.data }
+    return { success: true, data: response.data, meta: response.meta, aggregations: response.aggregations }
   } catch (error) {
     console.error('Error fetching branch attendance:', error)
     return {
@@ -111,7 +111,7 @@ export async function getTodayAttendance() {
     })
     const response = await api.get(`/api/attendance?${params.toString()}`)
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch today attendance')
+      throw new Error(response.error?.message || 'Failed to fetch today attendance')
     }
     const data = Array.isArray(response.data) ? response.data[0] ?? null : response.data
     return { success: true, data }
@@ -146,7 +146,7 @@ export async function adjustAttendance(
       notes: data.notes,
     })
     if (!response.success) {
-      throw new Error(response.error || 'Failed to adjust attendance')
+      throw new Error(response.error?.message || 'Failed to adjust attendance')
     }
     revalidatePath('/dashboard/attendance')
     return { success: true, data: response.data }
@@ -166,7 +166,7 @@ export async function getAttendanceStats(
   userId: string,
   startDate: Date,
   endDate: Date
-) {
+): Promise<{ success: boolean; data?: any; meta?: any; aggregations?: any; error?: string }> {
   try {
     const params = new URLSearchParams({
       user_id: userId,
@@ -175,9 +175,9 @@ export async function getAttendanceStats(
     })
     const response = await api.get(`/api/attendance/reports?${params.toString()}`)
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch attendance stats')
+      throw new Error(response.error?.message || 'Failed to fetch attendance stats')
     }
-    return { success: true, data: response.data }
+    return { success: true, data: response.data, meta: response.meta, aggregations: response.aggregations }
   } catch (error) {
     console.error('Error fetching attendance stats:', error)
     return {

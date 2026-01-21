@@ -1,29 +1,29 @@
 import { notFound } from 'next/navigation'
-import { getDocumentById, approveDocument, rejectDocument, postDocument } from '@/lib/actions/documents'
+import { getDocumentById, updateDocumentStatus } from '@/lib/actions/documents'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { ArrowLeft, CheckCircle, XCircle, Send } from 'lucide-react'
 import Link from 'next/link'
-import { format } from 'date-fns'
+import { safeFormatDate } from '@/lib/utils/safe-date-format'
 import { revalidatePath } from 'next/cache'
 
 async function handleApprove(documentId: string) {
   'use server'
-  await approveDocument(documentId)
+  await updateDocumentStatus(documentId, 'approved')
   revalidatePath(`/dashboard/documents/${documentId}`)
 }
 
 async function handleReject(documentId: string) {
   'use server'
-  await rejectDocument(documentId, 'Rejected by user')
+  await updateDocumentStatus(documentId, 'rejected')
   revalidatePath(`/dashboard/documents/${documentId}`)
 }
 
 async function handlePost(documentId: string) {
   'use server'
-  await postDocument(documentId)
+  await updateDocumentStatus(documentId, 'posted')
   revalidatePath(`/dashboard/documents/${documentId}`)
 }
 
@@ -123,7 +123,7 @@ export default async function DocumentDetailPage({
             <div>
               <p className="text-sm font-medium text-muted-foreground">Date</p>
               <p className="text-base">
-                {format(new Date(document.document_date), 'PPP')}
+                {safeFormatDate(document.document_date, 'PPP')}
               </p>
             </div>
             <div>
@@ -143,7 +143,7 @@ export default async function DocumentDetailPage({
             <div>
               <p className="text-sm font-medium text-muted-foreground">Approved</p>
               <p className="text-base">
-                {format(new Date(document.approved_at), 'PPP p')}
+                {safeFormatDate(document.approved_at, 'PPP p')}
               </p>
             </div>
           )}
@@ -152,7 +152,7 @@ export default async function DocumentDetailPage({
             <div>
               <p className="text-sm font-medium text-muted-foreground">Posted</p>
               <p className="text-base">
-                {format(new Date(document.posted_at), 'PPP p')}
+                {safeFormatDate(document.posted_at, 'PPP p')}
               </p>
             </div>
           )}
@@ -161,7 +161,7 @@ export default async function DocumentDetailPage({
 
       <Card>
         <CardHeader>
-          <CardTitle>Items ({document.items.length})</CardTitle>
+          <CardTitle>Items ({document.items?.length ?? 0})</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="border rounded-lg overflow-hidden">
@@ -175,7 +175,7 @@ export default async function DocumentDetailPage({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {document.items.map((item) => (
+                {(document.items ?? []).map((item) => (
                   <TableRow key={item.id}>
                     <TableCell>
                       <div>

@@ -14,6 +14,9 @@ import {
 import { UserButton } from '@clerk/nextjs'
 import { format } from 'date-fns'
 import { NotificationCenterWrapper } from '@/components/notifications/notification-center-wrapper'
+import { useAuth } from '@/lib/providers/auth-provider'
+import { Badge } from '@/components/ui/badge'
+import { cn } from '@/lib/utils'
 
 interface HeaderProps {
   onMenuClick?: () => void
@@ -28,6 +31,7 @@ export function Header({
   branches = [],
   onBranchChange,
 }: HeaderProps) {
+  const { user } = useAuth()
   const currentDate = format(new Date(), 'EEEE, MMMM d, yyyy')
 
   return (
@@ -96,8 +100,24 @@ export function Header({
       {/* Notifications */}
       <NotificationCenterWrapper />
 
-      {/* User Menu */}
-      <div aria-label="User account menu">
+      {/* User Info & Menu */}
+      <div className="flex items-center gap-3" aria-label="User account menu">
+        {user && (
+          <div className="hidden flex-col items-end sm:flex">
+            <span className="text-sm font-medium leading-none">{user.full_name}</span>
+            <Badge
+              variant="outline"
+              className={cn(
+                "mt-1 px-1.5 py-0 text-[10px] uppercase font-bold tracking-wider",
+                user.role === 'Admin' && "border-red-500 text-red-600 bg-red-50",
+                user.role.includes('Manager') && "border-blue-500 text-blue-600 bg-blue-50",
+                !['Admin'].includes(user.role) && !user.role.includes('Manager') && "border-gray-400 text-gray-600 bg-gray-50"
+              )}
+            >
+              {user.role}
+            </Badge>
+          </div>
+        )}
         <UserButton
           afterSignOutUrl="/sign-in"
           appearance={{

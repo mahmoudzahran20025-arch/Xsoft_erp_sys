@@ -3,7 +3,8 @@
  */
 
 export default {
-  async fetch(request: Request, env: any, ctx: ExecutionContext): Promise<Response> {
+  async fetch(_request: Request, _env: any, _ctx: ExecutionContext): Promise<Response> {
     return new Response('Hello from test worker!');
   },
 };
+

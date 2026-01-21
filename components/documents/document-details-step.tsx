@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { CalendarIcon } from 'lucide-react'
 import { format } from 'date-fns'
 import { cn } from '@/lib/utils'
-import { clientApi } from '@/lib/client-api'
+import { useClientApi } from '@/lib/hooks/use-client-api'
 
 interface DocumentDetailsStepProps {
   data: any
@@ -20,18 +20,21 @@ interface DocumentDetailsStepProps {
 
 export function DocumentDetailsStep({ data, onChange, errors }: DocumentDetailsStepProps) {
   const [branches, setBranches] = React.useState<Array<{ id: string; name: string; code: string }>>([])
+  const { api, isLoaded } = useClientApi()
 
   React.useEffect(() => {
-    // Fetch branches
-    clientApi.get('/api/branches')
+    if (!isLoaded) return
+
+    // Fetch branches with authenticated token
+    api.get('/api/branches')
       .then((response) => {
-        const branches = response.data || response.branches || []
+        const branches = response.data || (response as any).branches || []
         setBranches(branches)
       })
       .catch((error) => {
         console.error('Error fetching branches:', error)
       })
-  }, [])
+  }, [api, isLoaded])
 
   const isTransfer = data.document_type === 'transfer'
 

@@ -13,19 +13,23 @@ export const DEV_MODE = process.env.NODE_ENV === 'development'
  * Skip authentication in development mode
  * This allows you to access all pages without signing in
  */
-export const SKIP_AUTH_IN_DEV = true // غير هذا إلى false لتفعيل الحماية في التطوير
+/**
+ * Skip authentication in development mode
+ * This allows you to access all pages without signing in
+ */
+export const SKIP_AUTH_IN_DEV = process.env.NEXT_PUBLIC_SKIP_AUTH_IN_DEV === 'true'
 
 /**
  * Mock user for development
  * Used when SKIP_AUTH_IN_DEV is true
  */
 export const DEV_MOCK_USER = {
-  id: 'dev-user-1',
-  clerk_id: 'dev-clerk-1',
-  email: 'admin@dev.local',
-  full_name: 'مستخدم تطوير / Dev Admin',
-  role: 'Admin' as const, // غير هذا لاختبار أدوار مختلفة: 'Admin' | 'Manager' | 'Cashier' | 'Staff'
-  branch_id: null,
+  id: 'user_mahmoud_admin',
+  clerk_id: 'user_38QlYvvwMP48LQmGDN8gecMKmTa',
+  email: 'mahmoud.zahran20025@gmail.com',
+  full_name: 'محمود / Admin',
+  role: 'Admin' as const,
+  branch_id: 'branch_main_warehouse',
   active: true,
   created_at: new Date(),
   updated_at: new Date(),

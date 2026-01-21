@@ -13,7 +13,7 @@ import * as payrollService from '../services/payroll';
 
 export function registerPayrollRoutes(router: Router): void {
   // Requirement 19.3: Implement GET /api/payroll/calculate
-  router.get('/api/payroll/calculate', requirePermission('payroll:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.get('/api/payroll/calculate', requirePermission('payroll.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const url = new URL(request.url);
       const userId = url.searchParams.get('user_id');
@@ -38,13 +38,13 @@ export function registerPayrollRoutes(router: Router): void {
   }));
 
   // GET /api/payroll - List payroll records (basic implementation)
-  router.get('/api/payroll', requirePermission('payroll:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.get('/api/payroll', requirePermission('payroll.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const url = new URL(request.url);
       const userId = url.searchParams.get('user_id');
       const startDate = url.searchParams.get('start_date');
       const endDate = url.searchParams.get('end_date');
-      
+
       if (userId && startDate && endDate) {
         // Calculate payroll for specific employee
         const input: payrollService.PayrollCalculationInput = {
@@ -66,20 +66,20 @@ export function registerPayrollRoutes(router: Router): void {
   }));
 
   // POST /api/payroll/calculate - Calculate payroll for employee
-  router.post('/api/payroll/calculate', requirePermission('payroll:write')(async (request: AuthenticatedRequest, env: Env) => {
+  router.post('/api/payroll/calculate', requirePermission('payroll.write')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const body = await request.json() as {
         user_id: string;
         start_date: string;
         end_date: string;
       };
-      
+
       const result = await payrollService.calculatePayroll(env, {
         user_id: body.user_id,
         start_date: new Date(body.start_date),
         end_date: new Date(body.end_date)
       });
-      
+
       return successResponse(result);
     } catch (error) {
       console.error('Error calculating payroll:', error);

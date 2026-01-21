@@ -16,30 +16,30 @@ import * as categoryService from '../services/categories';
  */
 function validateCategoryData(data: any): { valid: boolean; errors?: Record<string, string> } {
   const errors: Record<string, string> = {};
-  
+
   // Validate name
   if (!data.name || typeof data.name !== 'string' || data.name.trim().length === 0) {
     errors.name = 'Category name is required';
   } else if (data.name.length < 2 || data.name.length > 100) {
     errors.name = 'Category name must be between 2 and 100 characters';
   }
-  
+
   // Validate parent_id (if provided)
   if (data.parent_id !== undefined && data.parent_id !== null) {
     if (typeof data.parent_id !== 'string' || data.parent_id.trim().length === 0) {
       errors.parent_id = 'Parent ID must be a valid string';
     }
   }
-  
+
   // Validate active (if provided)
   if (data.active !== undefined && typeof data.active !== 'boolean') {
     errors.active = 'Active must be a boolean';
   }
-  
+
   if (Object.keys(errors).length > 0) {
     return { valid: false, errors };
   }
-  
+
   return { valid: true };
 }
 
@@ -50,15 +50,15 @@ function sanitizeCategoryData(data: any): any {
   const sanitized: any = {
     name: data.name?.toString().trim(),
   };
-  
+
   if (data.parent_id !== undefined) {
     sanitized.parent_id = data.parent_id === null ? null : data.parent_id?.toString().trim();
   }
-  
+
   if (data.active !== undefined) {
     sanitized.active = Boolean(data.active);
   }
-  
+
   return sanitized;
 }
 
@@ -66,7 +66,7 @@ function sanitizeCategoryData(data: any): any {
  * Register category routes
  */
 export function registerCategoryRoutes(router: Router): void {
-  router.get('/api/categories', requirePermission('categories:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.get('/api/categories', requirePermission('categories.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const url = new URL(request.url);
       const hierarchical = url.searchParams.get('hierarchical') === 'true';
@@ -78,7 +78,7 @@ export function registerCategoryRoutes(router: Router): void {
     }
   }));
 
-  router.get('/api/categories/:id', requirePermission('categories:read')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
+  router.get('/api/categories/:id', requirePermission('categories.read')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
     try {
       const url = new URL(request.url);
       const includeChildren = url.searchParams.get('include_children') === 'true';
@@ -95,7 +95,7 @@ export function registerCategoryRoutes(router: Router): void {
 
   router.post(
     '/api/categories',
-    requirePermission('categories:write')(
+    requirePermission('categories.write')(
       auditLog('category', 'create')(async (request: AuthenticatedRequest, env: Env) => {
         try {
           const body: any = await request.json();
@@ -122,7 +122,7 @@ export function registerCategoryRoutes(router: Router): void {
   router.put(
     '/api/categories/:id',
     preventApprovedModification('category')(
-      requirePermission('categories:write')(
+      requirePermission('categories.write')(
         auditLog('category', 'update')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
           try {
             const body: any = await request.json();
@@ -146,7 +146,7 @@ export function registerCategoryRoutes(router: Router): void {
   router.delete(
     '/api/categories/:id',
     preventApprovedModification('category')(
-      requirePermission('categories:write')(
+      requirePermission('categories.write')(
         auditLog('category', 'delete')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
           try {
             await categoryService.remove(env, params!.id);

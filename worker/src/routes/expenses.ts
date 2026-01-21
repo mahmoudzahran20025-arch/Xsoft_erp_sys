@@ -13,7 +13,7 @@ import * as expenseService from '../services/expenses';
 
 export function registerExpenseRoutes(router: Router): void {
   // Requirement 17.2: Implement GET /api/expenses
-  router.get('/api/expenses', requirePermission('expenses:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.get('/api/expenses', requirePermission('expenses.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const url = new URL(request.url);
       const shiftId = url.searchParams.get('shift_id');
@@ -31,7 +31,7 @@ export function registerExpenseRoutes(router: Router): void {
   // Requirement 17.2: Implement POST /api/expenses
   router.post(
     '/api/expenses',
-    requirePermission('expenses:write')(
+    requirePermission('expenses.write')(
       auditLog('expense', 'create')(async (request: AuthenticatedRequest, env: Env) => {
         try {
           const body: any = await request.json();
@@ -54,7 +54,7 @@ export function registerExpenseRoutes(router: Router): void {
   // Requirement 17.2: Implement PUT /api/expenses/:id
   router.put(
     '/api/expenses/:id',
-    requirePermission('expenses:write')(
+    requirePermission('expenses.write')(
       auditLog('expense', 'update')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
         try {
           const body: any = await request.json();
@@ -74,7 +74,7 @@ export function registerExpenseRoutes(router: Router): void {
   // Requirement 17.2: Implement DELETE /api/expenses/:id
   router.delete(
     '/api/expenses/:id',
-    requirePermission('expenses:write')(
+    requirePermission('expenses.write')(
       auditLog('expense', 'delete')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
         try {
           await expenseService.deleteExpense(env, params!.id);

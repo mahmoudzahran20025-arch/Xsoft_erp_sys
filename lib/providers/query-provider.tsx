@@ -12,8 +12,11 @@ function makeQueryClient() {
         staleTime: 5 * 60 * 1000,
         // Keep unused data in cache for 10 minutes
         gcTime: 10 * 60 * 1000,
-        // Retry failed requests once
-        retry: 1,
+        // Retry failed requests once, unless it's a 401/403
+        retry: (failureCount, error: any) => {
+          if (error?.status === 401 || error?.status === 403) return false
+          return failureCount < 1
+        },
         // Refetch on window focus for real-time data
         refetchOnWindowFocus: true,
         // Don't refetch on mount if data is fresh
@@ -22,8 +25,11 @@ function makeQueryClient() {
         refetchOnReconnect: false,
       },
       mutations: {
-        // Retry failed mutations once
-        retry: 1,
+        // Retry failed mutations once, unless it's a 401/403
+        retry: (failureCount, error: any) => {
+          if (error?.status === 401 || error?.status === 403) return false
+          return failureCount < 1
+        },
       },
     },
   })

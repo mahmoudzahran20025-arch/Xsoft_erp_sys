@@ -110,7 +110,7 @@ export interface InventoryStats {
  */
 export async function list(_env: Env, branchId: string): Promise<InventoryItem[]> {
   const db = getDatabase();
-  
+
   // Get all active products
   const allProducts = await db
     .select({
@@ -126,7 +126,7 @@ export async function list(_env: Env, branchId: string): Promise<InventoryItem[]
     .from(schema.products)
     .where(eq(schema.products.active, true))
     .all();
-  
+
   // Get movements for this branch
   const movements = await db
     .select({
@@ -138,7 +138,7 @@ export async function list(_env: Env, branchId: string): Promise<InventoryItem[]
     .where(eq(schema.inventoryMovements.branch_id, branchId))
     .groupBy(schema.inventoryMovements.product_id)
     .all();
-  
+
   // Create a map of product balances
   const balanceMap = new Map(
     movements.map((m) => [m.product_id, {
@@ -146,14 +146,14 @@ export async function list(_env: Env, branchId: string): Promise<InventoryItem[]
       last_movement: m.last_movement,
     }])
   );
-  
+
   // Combine products with their balances
   const inventory: InventoryItem[] = allProducts.map((product) => {
     const balanceInfo = balanceMap.get(product.id) || {
       balance: 0,
       last_movement: null,
     };
-    
+
     return {
       ...product,
       current_balance: balanceInfo.balance,
@@ -161,7 +161,7 @@ export async function list(_env: Env, branchId: string): Promise<InventoryItem[]
       is_low_stock: balanceInfo.balance < (product.reorder_point || 0),
     };
   });
-  
+
   return inventory;
 }
 
@@ -170,7 +170,7 @@ export async function list(_env: Env, branchId: string): Promise<InventoryItem[]
  */
 export async function get(_env: Env, productId: string, branchId: string): Promise<InventoryItem | null> {
   const db = getDatabase();
-  
+
   // Get product details
   const products = await db
     .select({
@@ -190,13 +190,13 @@ export async function get(_env: Env, productId: string, branchId: string): Promi
     ))
     .limit(1)
     .all();
-  
+
   if (products.length === 0) {
     return null;
   }
-  
+
   const product = products[0];
-  
+
   // Get current balance
   const result = await db
     .select({
@@ -210,9 +210,9 @@ export async function get(_env: Env, productId: string, branchId: string): Promi
       )
     )
     .get();
-  
+
   const balance = Number(result?.total ?? 0);
-  
+
   // Get last movement date
   const lastMovement = await db
     .select({
@@ -228,7 +228,7 @@ export async function get(_env: Env, productId: string, branchId: string): Promi
     .orderBy(desc(schema.inventoryMovements.created_at))
     .limit(1)
     .get();
-  
+
   return {
     ...product,
     current_balance: balance,
@@ -242,12 +242,12 @@ export async function get(_env: Env, productId: string, branchId: string): Promi
  */
 export async function adjust(_env: Env, input: StockAdjustmentInput): Promise<InventoryMovement> {
   const db = getDatabase();
-  
+
   // Validate quantity is not zero
   if (input.quantity === 0) {
     throw new Error('Quantity cannot be zero');
   }
-  
+
   // Verify product exists
   const products = await db
     .select()
@@ -255,11 +255,11 @@ export async function adjust(_env: Env, input: StockAdjustmentInput): Promise<In
     .where(eq(schema.products.id, input.product_id))
     .limit(1)
     .all();
-  
+
   if (products.length === 0) {
     throw new Error('Product not found');
   }
-  
+
   // Verify branch exists
   const branches = await db
     .select()
@@ -267,11 +267,11 @@ export async function adjust(_env: Env, input: StockAdjustmentInput): Promise<In
     .where(eq(schema.branches.id, input.branch_id))
     .limit(1)
     .all();
-  
+
   if (branches.length === 0) {
     throw new Error('Branch not found');
   }
-  
+
   // Verify user exists
   const users = await db
     .select()
@@ -279,11 +279,11 @@ export async function adjust(_env: Env, input: StockAdjustmentInput): Promise<In
     .where(eq(schema.users.id, input.created_by))
     .limit(1)
     .all();
-  
+
   if (users.length === 0) {
     throw new Error('User not found');
   }
-  
+
   // Create the adjustment movement
   const id = crypto.randomUUID();
   const newMovement: NewInventoryMovement = {
@@ -298,9 +298,9 @@ export async function adjust(_env: Env, input: StockAdjustmentInput): Promise<In
     notes: input.notes || null,
     created_at: new Date(),
   };
-  
+
   await db.insert(schema.inventoryMovements).values(newMovement).run();
-  
+
   // Return the created movement
   const created = await db
     .select()
@@ -308,11 +308,11 @@ export async function adjust(_env: Env, input: StockAdjustmentInput): Promise<In
     .where(eq(schema.inventoryMovements.id, id))
     .limit(1)
     .get();
-  
+
   if (!created) {
     throw new Error('Failed to create inventory movement');
   }
-  
+
   return created;
 }
 
@@ -326,14 +326,14 @@ export async function getMovements(
   limit: number = 50
 ): Promise<MovementHistoryItem[]> {
   const db = getDatabase();
-  
+
   // Build where conditions
   const conditions = [eq(schema.inventoryMovements.product_id, productId)];
-  
+
   if (branchId) {
     conditions.push(eq(schema.inventoryMovements.branch_id, branchId));
   }
-  
+
   // Get movements with related data
   const movements = await db
     .select({
@@ -359,7 +359,7 @@ export async function getMovements(
     .orderBy(desc(schema.inventoryMovements.created_at))
     .limit(limit)
     .all();
-  
+
   return movements;
 }
 
@@ -457,7 +457,7 @@ export async function createMovement(_env: Env, input: InventoryMovementInput): 
     id,
     product_id: input.product_id,
     branch_id: input.branch_id,
-    movement_type: input.movement_type,
+    movement_type: input.movement_type as NewInventoryMovement['movement_type'],
     quantity: input.quantity,
     reference_type: input.reference_type ?? null,
     reference_id: input.reference_id ?? null,
@@ -491,7 +491,7 @@ export async function listMovements(_env: Env, filters: MovementFilters = {}): P
 
   if (filters.product_id) conditions.push(eq(schema.inventoryMovements.product_id, filters.product_id));
   if (filters.branch_id) conditions.push(eq(schema.inventoryMovements.branch_id, filters.branch_id));
-  if (filters.movement_type) conditions.push(eq(schema.inventoryMovements.movement_type, filters.movement_type));
+  if (filters.movement_type) conditions.push(eq(schema.inventoryMovements.movement_type, filters.movement_type as any));
   if (filters.date_from) conditions.push(gte(schema.inventoryMovements.created_at, filters.date_from));
   if (filters.date_to) conditions.push(lte(schema.inventoryMovements.created_at, filters.date_to));
 
@@ -529,8 +529,21 @@ export async function listMovements(_env: Env, filters: MovementFilters = {}): P
 /**
  * Get current inventory with filters
  */
-export async function getCurrentInventory(_env: Env, filters: CurrentInventoryFilters): Promise<InventoryItem[]> {
+export async function getCurrentInventory(_env: Env, filters: CurrentInventoryFilters) {
+  const db = getDatabase();
   const inventory = await list(_env, filters.branch_id);
+
+  const branch = await db
+    .select({ name: schema.branches.name })
+    .from(schema.branches)
+    .where(eq(schema.branches.id, filters.branch_id))
+    .get();
+
+  const categories = await db
+    .select({ id: schema.categories.id, name: schema.categories.name })
+    .from(schema.categories)
+    .all();
+  const categoryMap = new Map(categories.map((category) => [category.id, category.name]));
 
   let filtered = inventory;
   if (filters.category_id) {
@@ -540,11 +553,64 @@ export async function getCurrentInventory(_env: Env, filters: CurrentInventoryFi
     filtered = filtered.filter((item) => item.is_low_stock);
   }
 
+  const total = filtered.length;
   const limit = Math.max(1, Math.min(filters.limit ?? 50, 200));
   const page = Math.max(1, filters.page ?? 1);
   const offset = (page - 1) * limit;
 
-  return filtered.slice(offset, offset + limit);
+  const data = filtered.slice(offset, offset + limit).map((item) => {
+    const reorderPoint = Number(item.reorder_point ?? 0);
+    const isOutOfStock = item.current_balance === 0;
+    const isLow = item.current_balance > 0 && item.current_balance <= reorderPoint;
+    const isOverstocked = reorderPoint > 0 && item.current_balance > reorderPoint * 2;
+    const status = isOutOfStock ? 'out' : isLow ? 'low' : isOverstocked ? 'overstocked' : 'optimal';
+
+    return {
+      product_id: item.id,
+      product_name: item.name,
+      product_code: item.code,
+      category_id: item.category_id,
+      category_name: item.category_id ? categoryMap.get(item.category_id) ?? null : null,
+      branch_id: filters.branch_id,
+      branch_name: branch?.name ?? null,
+      current_quantity: item.current_balance,
+      min_quantity: reorderPoint,
+      max_quantity: reorderPoint ? reorderPoint * 2 : null,
+      status,
+      last_movement_date: item.last_movement_at,
+      cost_price: item.cost_price,
+    };
+  });
+
+  const total_stock_value = filtered.reduce((sum, item) => sum + item.current_balance * Number(item.cost_price ?? 0), 0);
+  const low_stock_items = filtered.filter((item) => item.is_low_stock && item.current_balance > 0).length;
+  const out_of_stock_items = filtered.filter((item) => item.current_balance === 0).length;
+  const overstocked_items = filtered.filter((item) => {
+    const reorderPoint = Number(item.reorder_point ?? 0);
+    return reorderPoint > 0 && item.current_balance > reorderPoint * 2;
+  }).length;
+
+  return {
+    data,
+    meta: {
+      page,
+      limit,
+      total,
+      pages: Math.ceil(total / limit),
+      filters: {
+        branch_id: filters.branch_id,
+        category_id: filters.category_id,
+        low_stock: filters.low_stock,
+      },
+    },
+    aggregations: {
+      total_products: total,
+      total_stock_value,
+      low_stock_items,
+      out_of_stock_items,
+      overstocked_items,
+    },
+  };
 }
 
 /**

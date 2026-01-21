@@ -11,22 +11,40 @@ import { successResponse, createdResponse, noContentResponse, ErrorResponses } f
 import { AuthenticatedRequest, requirePermission, auditLog } from '../middleware';
 import * as shiftService from '../services/shifts';
 import * as expenseService from '../services/expenses';
+import { getDatabase, schema } from '../db';
+import { eq } from 'drizzle-orm';
 
 export function registerShiftRoutes(router: Router): void {
   // List shifts
-  router.post('/api/shifts', requirePermission('shifts:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.post('/api/shifts', requirePermission('shifts.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const body: any = await request.json();
       const filters = body?.filters ?? {};
-      const shifts = await shiftService.listShifts(env, {
-        branch_id: typeof filters.branch_id === 'string' ? filters.branch_id : undefined,
+
+      // Enforce branch access logic
+      const db = getDatabase();
+      const [user] = await db.select().from(schema.users).where(eq(schema.users.id, request.userId!));
+
+      if (!user) {
+        return ErrorResponses.unauthorized('User not found');
+      }
+
+      let branchId = typeof filters.branch_id === 'string' ? filters.branch_id : undefined;
+
+      // If NOT Admin, enforce their own branch
+      if (user.role !== 'Admin') {
+        branchId = user.branch_id;
+      }
+
+      const result = await shiftService.listShifts(env, {
+        branch_id: branchId,
         status: typeof filters.status === 'string' ? filters.status : undefined,
         date_from: filters.date_from ? new Date(filters.date_from) : undefined,
         date_to: filters.date_to ? new Date(filters.date_to) : undefined,
         page: typeof filters.page === 'number' ? filters.page : undefined,
         limit: typeof filters.limit === 'number' ? filters.limit : undefined,
       });
-      return successResponse(shifts);
+      return successResponse(result.data, result.meta, result.aggregations);
     } catch (error) {
       console.error('Error listing shifts:', error);
       return ErrorResponses.databaseError('Failed to list shifts');
@@ -34,7 +52,7 @@ export function registerShiftRoutes(router: Router): void {
   }));
 
   // Get shift by ID
-  router.get('/api/shifts/:id', requirePermission('shifts:read')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
+  router.get('/api/shifts/:id', requirePermission('shifts.read')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
     try {
       const shift = await shiftService.getShiftById(env, params!.id);
       if (!shift) {
@@ -48,7 +66,7 @@ export function registerShiftRoutes(router: Router): void {
   }));
 
   // Get active shift for branch
-  router.get('/api/shifts/active/:branchId', requirePermission('shifts:read')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
+  router.get('/api/shifts/active/:branchId', requirePermission('shifts.read')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
     try {
       const shift = await shiftService.getActiveShift(env, params!.branchId);
       if (!shift) {
@@ -64,7 +82,7 @@ export function registerShiftRoutes(router: Router): void {
   // Requirement 16.2: Implement POST /api/shifts/open
   router.post(
     '/api/shifts/open',
-    requirePermission('shifts:write')(
+    requirePermission('shifts.write')(
       auditLog('shift', 'create')(async (request: AuthenticatedRequest, env: Env) => {
         try {
           const body: any = await request.json();
@@ -89,7 +107,7 @@ export function registerShiftRoutes(router: Router): void {
   // Requirement 16.2: Implement POST /api/shifts/:id/close
   router.post(
     '/api/shifts/:id/close',
-    requirePermission('shifts:write')(
+    requirePermission('shifts.write')(
       auditLog('shift', 'update')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
         try {
           const body: any = await request.json();
@@ -112,7 +130,7 @@ export function registerShiftRoutes(router: Router): void {
   );
 
   // Requirement 16.2: Implement GET /api/shifts/:id/summary
-  router.get('/api/shifts/:id/summary', requirePermission('shifts:read')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
+  router.get('/api/shifts/:id/summary', requirePermission('shifts.read')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
     try {
       const summary = await shiftService.getShiftSummary(env, params!.id);
       return successResponse(summary);
@@ -128,7 +146,7 @@ export function registerShiftRoutes(router: Router): void {
   // Requirement 16.2: Implement POST /api/shifts/:id/lock
   router.post(
     '/api/shifts/:id/lock',
-    requirePermission('shifts:approve')(
+    requirePermission('shifts.approve')(
       auditLog('shift', 'update')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
         try {
           const shift = await shiftService.lockShift(env, params!.id);
@@ -147,7 +165,7 @@ export function registerShiftRoutes(router: Router): void {
   // Add expense to shift
   router.post(
     '/api/shifts/:id/expenses',
-    requirePermission('expenses:write')(
+    requirePermission('expenses.write')(
       auditLog('expense', 'create')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
         try {
           const body: any = await request.json();
@@ -172,7 +190,7 @@ export function registerShiftRoutes(router: Router): void {
   // Delete shift expense
   router.delete(
     '/api/shifts/expenses/:expenseId',
-    requirePermission('expenses:write')(
+    requirePermission('expenses.write')(
       auditLog('expense', 'delete')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
         try {
           await expenseService.deleteExpense(env, params!.expenseId);

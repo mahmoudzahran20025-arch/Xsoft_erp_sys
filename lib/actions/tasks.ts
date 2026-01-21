@@ -70,7 +70,7 @@ export interface TaskFilters {
  */
 export async function getTasks(
   filters: TaskFilters = {}
-): Promise<{ success: boolean; data?: Task[]; error?: string }> {
+): Promise<{ success: boolean; data?: Task[]; meta?: any; aggregations?: any; error?: string }> {
   try {
     const params = new URLSearchParams()
     if (filters.assigned_to) params.set('assigned_to', filters.assigned_to)
@@ -83,10 +83,10 @@ export async function getTasks(
     const response = await api.get(`/api/tasks${query ? `?${query}` : ''}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch tasks')
+      throw new Error(response.error?.message || 'Failed to fetch tasks')
     }
 
-    return { success: true, data: response.data }
+    return { success: true, data: response.data, meta: response.meta, aggregations: response.aggregations }
   } catch (error) {
     console.error('Error fetching tasks:', error)
     return {
@@ -106,7 +106,7 @@ export async function getTaskById(
     const response = await api.get(`/api/tasks/${taskId}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch task')
+      throw new Error(response.error?.message || 'Failed to fetch task')
     }
 
     return { success: true, data: response.data }
@@ -129,7 +129,7 @@ export async function createTask(
     const response = await api.post('/api/tasks', data)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to create task')
+      throw new Error(response.error?.message || 'Failed to create task')
     }
 
     revalidatePath('/dashboard/tasks')
@@ -155,7 +155,7 @@ export async function updateTask(
     const response = await api.put(`/api/tasks/${taskId}`, data)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to update task')
+      throw new Error(response.error?.message || 'Failed to update task')
     }
 
     revalidatePath('/dashboard/tasks')
@@ -180,7 +180,7 @@ export async function deleteTask(
     const response = await api.delete(`/api/tasks/${taskId}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to delete task')
+      throw new Error(response.error?.message || 'Failed to delete task')
     }
 
     revalidatePath('/dashboard/tasks')

@@ -21,12 +21,12 @@ export const branches = sqliteTable('branches', {
   status: text('status', { enum: ['active', 'inactive'] })
     .notNull()
     .default('active'),
-  created_at: integer('created_at', { mode: 'timestamp' })
+  created_at: text('created_at')
     .notNull()
-    .$defaultFn(() => new Date()),
-  updated_at: integer('updated_at', { mode: 'timestamp' })
+    .$defaultFn(() => new Date().toISOString()),
+  updated_at: text('updated_at')
     .notNull()
-    .$defaultFn(() => new Date()),
+    .$defaultFn(() => new Date().toISOString()),
 })
 
 /**
@@ -37,16 +37,16 @@ export const users = sqliteTable('users', {
   clerk_id: text('clerk_id').notNull().unique(),
   email: text('email').notNull().unique(),
   full_name: text('full_name').notNull(),
-  role: text('role', { enum: ['Admin', 'Manager', 'Cashier', 'Staff'] }).notNull(),
+  role: text('role', { enum: ['Admin', 'Manager', 'OperationsManager', 'FinanceManager', 'HRManager', 'Cashier', 'Staff'] }).notNull(),
   branch_id: text('branch_id').references(() => branches.id),
   hourly_rate: real('hourly_rate').notNull().default(0),
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
-  created_at: integer('created_at', { mode: 'timestamp' })
+  created_at: text('created_at')
     .notNull()
-    .$defaultFn(() => new Date()),
-  updated_at: integer('updated_at', { mode: 'timestamp' })
+    .$defaultFn(() => new Date().toISOString()),
+  updated_at: text('updated_at')
     .notNull()
-    .$defaultFn(() => new Date()),
+    .$defaultFn(() => new Date().toISOString()),
 })
 
 /**
@@ -57,12 +57,12 @@ export const categories = sqliteTable('categories', {
   name: text('name').notNull(),
   parent_id: text('parent_id').references((): any => categories.id),
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
-  created_at: integer('created_at', { mode: 'timestamp' })
+  created_at: text('created_at')
     .notNull()
-    .$defaultFn(() => new Date()),
-  updated_at: integer('updated_at', { mode: 'timestamp' })
+    .$defaultFn(() => new Date().toISOString()),
+  updated_at: text('updated_at')
     .notNull()
-    .$defaultFn(() => new Date()),
+    .$defaultFn(() => new Date().toISOString()),
 })
 
 /**
@@ -88,12 +88,12 @@ export const products = sqliteTable('products', {
     .notNull()
     .default('perpetual'),
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
-  created_at: integer('created_at', { mode: 'timestamp' })
+  created_at: text('created_at')
     .notNull()
-    .$defaultFn(() => new Date()),
-  updated_at: integer('updated_at', { mode: 'timestamp' })
+    .$defaultFn(() => new Date().toISOString()),
+  updated_at: text('updated_at')
     .notNull()
-    .$defaultFn(() => new Date()),
+    .$defaultFn(() => new Date().toISOString()),
 })
 
 /**
@@ -128,9 +128,9 @@ export const inventoryMovements = sqliteTable(
       .notNull()
       .references(() => users.id),
     notes: text('notes'),
-    created_at: integer('created_at', { mode: 'timestamp' })
+    created_at: text('created_at')
       .notNull()
-      .$defaultFn(() => new Date()),
+      .$defaultFn(() => new Date().toISOString()),
   },
   (table) => ({
     productBranchIdx: index('idx_inventory_movements_product_branch').on(
@@ -154,14 +154,14 @@ export const shifts = sqliteTable('shifts', {
     .notNull()
     .references(() => branches.id),
   user_id: text('user_id').notNull(), // User who opened the shift
-  open_time: integer('open_time', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
-  close_time: integer('close_time', { mode: 'timestamp' }),
+  open_time: text('open_time').notNull().$defaultFn(() => new Date().toISOString()),
+  close_time: text('close_time'),
   status: text('status', { enum: ['open', 'closed', 'locked'] }).notNull().default('open'),
   opening_balance: real('opening_balance').notNull(),
   closing_balance: real('closing_balance'),
   notes: text('notes'),
-  created_at: integer('created_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
-  updated_at: integer('updated_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+  created_at: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
+  updated_at: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
 })
 
 /**
@@ -170,7 +170,7 @@ export const shifts = sqliteTable('shifts', {
 export const sales = sqliteTable('sales', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   sale_number: text('sale_number').notNull().unique(),
-  sale_date: integer('sale_date', { mode: 'timestamp' }).notNull(),
+  sale_date: text('sale_date').notNull(),
   branch_id: text('branch_id')
     .notNull()
     .references(() => branches.id),
@@ -188,9 +188,9 @@ export const sales = sqliteTable('sales', {
   card_amount: real('card_amount').notNull().default(0),
   total_amount: real('total_amount').notNull(),
   notes: text('notes'),
-  created_at: integer('created_at', { mode: 'timestamp' })
+  created_at: text('created_at')
     .notNull()
-    .$defaultFn(() => new Date()),
+    .$defaultFn(() => new Date().toISOString()),
 })
 
 /**
@@ -207,9 +207,9 @@ export const saleItems = sqliteTable('sale_items', {
   quantity: real('quantity').notNull(),
   unit_price: real('unit_price').notNull(),
   total_price: real('total_price').notNull(),
-  created_at: integer('created_at', { mode: 'timestamp' })
+  created_at: text('created_at')
     .notNull()
-    .$defaultFn(() => new Date()),
+    .$defaultFn(() => new Date().toISOString()),
 })
 
 /**
@@ -223,9 +223,9 @@ export const shiftExpenses = sqliteTable('shift_expenses', {
   amount: real('amount').notNull(),
   category: text('category').notNull(),
   notes: text('notes').notNull(),
-  created_at: integer('created_at', { mode: 'timestamp' })
+  created_at: text('created_at')
     .notNull()
-    .$defaultFn(() => new Date()),
+    .$defaultFn(() => new Date().toISOString()),
 })
 
 /**
@@ -235,7 +235,7 @@ export const inventoryDailySnapshots = sqliteTable(
   'inventory_daily_snapshots',
   {
     id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
-    snapshot_date: integer('snapshot_date', { mode: 'timestamp' }).notNull(),
+    snapshot_date: text('snapshot_date').notNull(),
     product_id: text('product_id')
       .notNull()
       .references(() => products.id),
@@ -257,13 +257,13 @@ export const inventoryDailySnapshots = sqliteTable(
       .notNull()
       .references(() => users.id),
     approved_by: text('approved_by').references(() => users.id),
-    approved_at: integer('approved_at', { mode: 'timestamp' }),
-    created_at: integer('created_at', { mode: 'timestamp' })
+    approved_at: text('approved_at'),
+    created_at: text('created_at')
       .notNull()
-      .$defaultFn(() => new Date()),
-    updated_at: integer('updated_at', { mode: 'timestamp' })
+      .$defaultFn(() => new Date().toISOString()),
+    updated_at: text('updated_at')
       .notNull()
-      .$defaultFn(() => new Date()),
+      .$defaultFn(() => new Date().toISOString()),
   },
   (table) => ({
     uniqueSnapshotIdx: index('idx_unique_snapshot').on(
@@ -280,10 +280,10 @@ export const inventoryDailySnapshots = sqliteTable(
 export const documents = sqliteTable('documents', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   document_type: text('document_type', {
-    enum: ['transfer', 'return', 'waste'],
+    enum: ['transfer', 'return', 'waste', 'invoice', 'receipt', 'other'],
   }).notNull(),
   document_number: text('document_number').notNull().unique(),
-  document_date: integer('document_date', { mode: 'timestamp' }).notNull(),
+  document_date: text('document_date').notNull(),
   branch_id: text('branch_id')
     .notNull()
     .references(() => branches.id),
@@ -299,14 +299,14 @@ export const documents = sqliteTable('documents', {
     .notNull()
     .references(() => users.id),
   approved_by: text('approved_by').references(() => users.id),
-  approved_at: integer('approved_at', { mode: 'timestamp' }),
-  posted_at: integer('posted_at', { mode: 'timestamp' }),
-  created_at: integer('created_at', { mode: 'timestamp' })
+  approved_at: text('approved_at'),
+  posted_at: text('posted_at'),
+  created_at: text('created_at')
     .notNull()
-    .$defaultFn(() => new Date()),
-  updated_at: integer('updated_at', { mode: 'timestamp' })
+    .$defaultFn(() => new Date().toISOString()),
+  updated_at: text('updated_at')
     .notNull()
-    .$defaultFn(() => new Date()),
+    .$defaultFn(() => new Date().toISOString()),
 })
 
 /**
@@ -343,9 +343,9 @@ export const attendance = sqliteTable(
     branch_id: text('branch_id')
       .notNull()
       .references(() => branches.id),
-    attendance_date: integer('attendance_date', { mode: 'timestamp' }).notNull(),
-    check_in_time: integer('check_in_time', { mode: 'timestamp' }).notNull(),
-    check_out_time: integer('check_out_time', { mode: 'timestamp' }),
+    attendance_date: text('attendance_date').notNull(),
+    check_in_time: text('check_in_time').notNull(),
+    check_out_time: text('check_out_time'),
     work_hours: real('work_hours'),
     status: text('status', {
       enum: ['present', 'absent', 'late', 'half_day'],
@@ -354,12 +354,12 @@ export const attendance = sqliteTable(
     created_by: text('created_by')
       .notNull()
       .references(() => users.id),
-    created_at: integer('created_at', { mode: 'timestamp' })
+    created_at: text('created_at')
       .notNull()
-      .$defaultFn(() => new Date()),
-    updated_at: integer('updated_at', { mode: 'timestamp' })
+      .$defaultFn(() => new Date().toISOString()),
+    updated_at: text('updated_at')
       .notNull()
-      .$defaultFn(() => new Date()),
+      .$defaultFn(() => new Date().toISOString()),
   },
   (table) => ({
     uniqueAttendanceIdx: index('idx_unique_attendance').on(
@@ -376,8 +376,7 @@ export const tasks = sqliteTable('tasks', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   title: text('title').notNull(),
   description: text('description'),
-  assigned_to: text('assigned_to').references(() => users.id),
-  assigned_by: text('assigned_by').notNull().references(() => users.id),
+  assigned_to: text('assigned_to').notNull().references(() => users.id),
   branch_id: text('branch_id').notNull().references(() => branches.id),
   status: text('status', {
     enum: ['pending', 'in_progress', 'completed', 'cancelled'],
@@ -387,14 +386,16 @@ export const tasks = sqliteTable('tasks', {
   priority: text('priority', { enum: ['low', 'medium', 'high', 'urgent'] })
     .notNull()
     .default('medium'),
-  due_date: integer('due_date', { mode: 'timestamp' }),
-  completed_at: integer('completed_at', { mode: 'timestamp' }),
-  created_at: integer('created_at', { mode: 'timestamp' })
+  due_date: text('due_date').notNull(),
+  completed_at: text('completed_at'),
+  notes: text('notes'),
+  created_by: text('created_by').notNull().references(() => users.id),
+  created_at: text('created_at')
     .notNull()
-    .$defaultFn(() => new Date()),
-  updated_at: integer('updated_at', { mode: 'timestamp' })
+    .$defaultFn(() => new Date().toISOString()),
+  updated_at: text('updated_at')
     .notNull()
-    .$defaultFn(() => new Date()),
+    .$defaultFn(() => new Date().toISOString()),
 })
 
 // ============================================================================
@@ -410,12 +411,12 @@ export const taskDefinitions = sqliteTable('task_definitions', {
   description: text('description'),
   default_rate: real('default_rate').notNull().default(0),
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
-  created_at: integer('created_at', { mode: 'timestamp' })
+  created_at: text('created_at')
     .notNull()
-    .$defaultFn(() => new Date()),
-  updated_at: integer('updated_at', { mode: 'timestamp' })
+    .$defaultFn(() => new Date().toISOString()),
+  updated_at: text('updated_at')
     .notNull()
-    .$defaultFn(() => new Date()),
+    .$defaultFn(() => new Date().toISOString()),
 })
 
 /**
@@ -435,13 +436,13 @@ export const employeeTaskEntries = sqliteTable('employee_task_entries', {
   branch_id: text('branch_id')
     .notNull()
     .references(() => branches.id),
-  timestamp: integer('timestamp', { mode: 'timestamp' }).notNull(),
+  timestamp: text('timestamp').notNull(),
   created_by: text('created_by')
     .notNull()
     .references(() => users.id),
-  created_at: integer('created_at', { mode: 'timestamp' })
+  created_at: text('created_at')
     .notNull()
-    .$defaultFn(() => new Date()),
+    .$defaultFn(() => new Date().toISOString()),
 })
 
 /**
@@ -468,10 +469,10 @@ export const notifications = sqliteTable(
     related_entity_type: text('related_entity_type'),
     related_entity_id: text('related_entity_id'),
     is_read: integer('is_read', { mode: 'boolean' }).notNull().default(false),
-    read_at: integer('read_at', { mode: 'timestamp' }),
-    created_at: integer('created_at', { mode: 'timestamp' })
+    read_at: text('read_at'),
+    created_at: text('created_at')
       .notNull()
-      .$defaultFn(() => new Date()),
+      .$defaultFn(() => new Date().toISOString()),
   },
   (table) => ({
     userReadIdx: index('idx_notifications_user_read').on(
@@ -498,9 +499,9 @@ export const auditLogs = sqliteTable(
     entity_id: text('entity_id').notNull(),
     changes: text('changes').notNull(),
     ip_address: text('ip_address').notNull(),
-    created_at: integer('created_at', { mode: 'timestamp' })
+    created_at: text('created_at')
       .notNull()
-      .$defaultFn(() => new Date()),
+      .$defaultFn(() => new Date().toISOString()),
   },
   (table) => ({
     entityIdx: index('idx_audit_logs_entity').on(table.entity_type, table.entity_id),
@@ -519,9 +520,9 @@ export const systemSettings = sqliteTable('system_settings', {
     enum: ['string', 'number', 'boolean', 'json'],
   }).notNull(),
   updated_by: text('updated_by').references(() => users.id),
-  updated_at: integer('updated_at', { mode: 'timestamp' })
+  updated_at: text('updated_at')
     .notNull()
-    .$defaultFn(() => new Date()),
+    .$defaultFn(() => new Date().toISOString()),
 })
 
 export const templates = sqliteTable('templates', {
@@ -539,9 +540,9 @@ export const templates = sqliteTable('templates', {
   created_by: text('created_by')
     .notNull()
     .references(() => users.id),
-  created_at: integer('created_at', { mode: 'timestamp' })
+  created_at: text('created_at')
     .notNull()
-    .$defaultFn(() => new Date()),
+    .$defaultFn(() => new Date().toISOString()),
 })
 
 export const templateLines = sqliteTable(
@@ -559,9 +560,9 @@ export const templateLines = sqliteTable(
     default_qty: real('default_qty'),
     sort_order: integer('sort_order').notNull().default(0),
     validation_rules: text('validation_rules'),
-    created_at: integer('created_at', { mode: 'timestamp' })
+    created_at: text('created_at')
       .notNull()
-      .$defaultFn(() => new Date()),
+      .$defaultFn(() => new Date().toISOString()),
   },
   (table) => ({
     templateIdx: index('idx_template_lines_template').on(table.template_id),
@@ -623,12 +624,12 @@ export type NewTemplateLine = typeof templateLines.$inferInsert
  */
 export const payrollRuns = sqliteTable('payroll_runs', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
-  start_date: integer('start_date', { mode: 'timestamp' }).notNull(),
-  end_date: integer('end_date', { mode: 'timestamp' }).notNull(),
-  run_date: integer('run_date', { mode: 'timestamp' }).notNull(),
+  start_date: text('start_date').notNull(),
+  end_date: text('end_date').notNull(),
+  run_date: text('run_date').notNull(),
   status: text('status', { enum: ['draft', 'locked', 'paid'] }).notNull().default('draft'),
   created_by: text('created_by').notNull().references(() => users.id),
-  created_at: integer('created_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+  created_at: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
 });
 
 /**
@@ -640,5 +641,5 @@ export const userPoints = sqliteTable('user_points', {
   points: integer('points').notNull(),
   source: text('source').notNull(), // e.g., 'task_completion', 'performance_bonus'
   related_entity_id: text('related_entity_id'),
-  created_at: integer('created_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+  created_at: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
 });

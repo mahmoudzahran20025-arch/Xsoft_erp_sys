@@ -7,7 +7,7 @@
 
 import { Env } from '../types/env';
 import { getDatabase, schema } from '../db';
-import { and, eq, gte, lte } from 'drizzle-orm';
+import { and, eq, gte, lte, desc, sql } from 'drizzle-orm';
 
 export interface CheckInInput {
   user_id: string;
@@ -24,10 +24,22 @@ export async function checkIn(_env: Env, input: CheckInInput) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
+  // Lookup user by clerk_id to get the actual user.id (UUID) for foreign key
+  const [user] = await db.select()
+    .from(schema.users)
+    .where(eq(schema.users.clerk_id, input.user_id))
+    .limit(1);
+
+  if (!user) {
+    throw new Error('User not found in database. Please contact administrator.');
+  }
+
+  const actualUserId = user.id;
+
   // Check if already checked in today
   const existingEntry = await db.select().from(schema.attendance).where(
     and(
-      eq(schema.attendance.user_id, input.user_id),
+      eq(schema.attendance.user_id, actualUserId),
       eq(schema.attendance.attendance_date, today)
     )
   ).limit(1);
@@ -37,13 +49,13 @@ export async function checkIn(_env: Env, input: CheckInInput) {
   }
 
   const [newAttendance] = await db.insert(schema.attendance).values({
-    user_id: input.user_id,
+    user_id: actualUserId,
     branch_id: input.branch_id,
     attendance_date: today,
     check_in_time: new Date(),
     status: 'present', // Simplified status
     notes: input.notes,
-    created_by: input.user_id, // Assuming self check-in
+    created_by: actualUserId, // Use actual user ID
     created_at: new Date(),
     updated_at: new Date(),
   }).returning();
@@ -91,6 +103,8 @@ export interface ListAttendanceInput {
   user_id?: string;
   start_date?: Date;
   end_date?: Date;
+  page?: number;
+  limit?: number;
 }
 
 /**
@@ -114,7 +128,80 @@ export async function list(_env: Env, input: ListAttendanceInput) {
     conditions.push(lte(schema.attendance.attendance_date, input.end_date));
   }
 
-  return db.select().from(schema.attendance).where(and(...conditions));
+  const page = input.page ?? 1;
+  const limit = Math.min(input.limit ?? 50, 100);
+  const offset = (page - 1) * limit;
+
+  const countResult = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(schema.attendance)
+    .where(conditions.length ? and(...conditions) : undefined)
+    .get();
+
+  const total = countResult?.count ?? 0;
+
+  const aggregations = await db
+    .select({
+      total_records: sql<number>`count(*)`,
+      total_hours: sql<number>`sum(coalesce(${schema.attendance.work_hours}, 0))`,
+      present_days: sql<number>`sum(case when ${schema.attendance.status} = 'present' then 1 else 0 end)`,
+      absent_days: sql<number>`sum(case when ${schema.attendance.status} = 'absent' then 1 else 0 end)`,
+      late_days: sql<number>`sum(case when ${schema.attendance.status} = 'late' then 1 else 0 end)`,
+    })
+    .from(schema.attendance)
+    .where(conditions.length ? and(...conditions) : undefined)
+    .get();
+
+  const data = await db
+    .select({
+      id: schema.attendance.id,
+      user_id: schema.attendance.user_id,
+      branch_id: schema.attendance.branch_id,
+      attendance_date: schema.attendance.attendance_date,
+      check_in_time: schema.attendance.check_in_time,
+      check_out_time: schema.attendance.check_out_time,
+      work_hours: schema.attendance.work_hours,
+      status: schema.attendance.status,
+      notes: schema.attendance.notes,
+      created_at: schema.attendance.created_at,
+      updated_at: schema.attendance.updated_at,
+      user_name: sql<string>`(select full_name from users where users.id = ${schema.attendance.user_id})`,
+      branch_name: sql<string>`(select name from branches where branches.id = ${schema.attendance.branch_id})`,
+    })
+    .from(schema.attendance)
+    .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(desc(schema.attendance.attendance_date))
+    .limit(limit)
+    .offset(offset)
+    .all();
+
+  const totalHours = Number(aggregations?.total_hours ?? 0);
+  const totalRecords = Number(aggregations?.total_records ?? 0);
+  const averageHours = totalRecords > 0 ? totalHours / totalRecords : 0;
+
+  return {
+    data,
+    meta: {
+      page,
+      limit,
+      total,
+      pages: Math.ceil(total / limit),
+      filters: {
+        branch_id: input.branch_id,
+        user_id: input.user_id,
+        start_date: input.start_date,
+        end_date: input.end_date,
+      },
+    },
+    aggregations: {
+      total_attendance_records: totalRecords,
+      total_hours_worked: totalHours,
+      average_hours_per_day: Number(averageHours.toFixed(2)),
+      present_days: Number(aggregations?.present_days ?? 0),
+      absent_days: Number(aggregations?.absent_days ?? 0),
+      late_days: Number(aggregations?.late_days ?? 0),
+    },
+  };
 }
 
 /**
@@ -122,15 +209,14 @@ export async function list(_env: Env, input: ListAttendanceInput) {
  * Requirement 18.1: Implement getReports() method
  */
 export async function getReports(_env: Env, input: ListAttendanceInput) {
-  const records = await list(_env, input);
-
-  const totalHours = records.reduce((sum, record) => sum + (record.work_hours || 0), 0);
-  const totalDays = records.length;
-  const presentDays = records.filter((r) => r.status === 'present').length;
-  const lateDays = records.filter((r) => r.status === 'late').length;
-  const halfDays = records.filter((r) => r.status === 'half_day').length;
-  const absentDays = records.filter((r) => r.status === 'absent').length;
+  const result = await list(_env, input);
+  const totalDays = Number(result.aggregations?.total_attendance_records ?? 0);
+  const totalHours = Number(result.aggregations?.total_hours_worked ?? 0);
+  const presentDays = Number(result.aggregations?.present_days ?? 0);
+  const lateDays = Number(result.aggregations?.late_days ?? 0);
+  const absentDays = Number(result.aggregations?.absent_days ?? 0);
   const averageHours = totalDays > 0 ? totalHours / totalDays : 0;
+  const halfDays = Math.max(0, totalDays - presentDays - lateDays - absentDays);
 
   return {
     total_days: totalDays,

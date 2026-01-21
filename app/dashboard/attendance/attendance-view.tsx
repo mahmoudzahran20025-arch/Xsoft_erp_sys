@@ -52,13 +52,28 @@ export function AttendanceView({ user }: AttendanceViewProps) {
       const monthEnd = endOfMonth(new Date())
       const recordsResult = await getUserAttendance(user.id, monthStart, monthEnd)
       if (recordsResult.success) {
-        setAttendanceRecords(recordsResult.data as Attendance[])
+        setAttendanceRecords((recordsResult.data as Attendance[]) ?? [])
+        if (recordsResult.aggregations) {
+          setStats((prev) => ({
+            ...prev,
+            total_days: recordsResult.aggregations.total_attendance_records ?? prev.total_days,
+            present_days: recordsResult.aggregations.present_days ?? prev.present_days,
+            late_days: recordsResult.aggregations.late_days ?? prev.late_days,
+            absent_days: recordsResult.aggregations.absent_days ?? prev.absent_days,
+            total_work_hours: recordsResult.aggregations.total_hours_worked ?? prev.total_work_hours,
+            average_work_hours: recordsResult.aggregations.average_hours_per_day ?? prev.average_work_hours,
+          }))
+        }
       }
 
       // Load stats for current month
       const statsResult = await getAttendanceStats(user.id, monthStart, monthEnd)
       if (statsResult.success && statsResult.data) {
-        setStats(statsResult.data)
+        setStats((prev) => ({
+          ...statsResult.data,
+          total_work_hours: prev.total_work_hours || statsResult.data.total_work_hours,
+          average_work_hours: prev.average_work_hours || statsResult.data.average_work_hours,
+        }))
       }
     } catch (error) {
       console.error('Error loading attendance data:', error)

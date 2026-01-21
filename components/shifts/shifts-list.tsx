@@ -36,8 +36,8 @@ export function ShiftsList() {
         cashier_id: user?.id,
       })
 
-      if (result.success && result.data) {
-        setShifts(result.data)
+      if (result.success) {
+        setShifts(result.data ?? [])
       } else {
         toast.error(result.error || 'Failed to load shifts')
       }

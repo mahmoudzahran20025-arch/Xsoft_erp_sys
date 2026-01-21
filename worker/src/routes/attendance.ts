@@ -70,9 +70,11 @@ export function registerAttendanceRoutes(router: Router): void {
         end_date: url.searchParams.get('end_date')
           ? new Date(url.searchParams.get('end_date')!)
           : undefined,
+        page: url.searchParams.get('page') ? Number(url.searchParams.get('page')) : undefined,
+        limit: url.searchParams.get('limit') ? Number(url.searchParams.get('limit')) : undefined,
       };
-      const attendance = await attendanceService.list(env, input);
-      return successResponse(attendance);
+      const result = await attendanceService.list(env, input);
+      return successResponse(result.data, result.meta, result.aggregations);
     } catch (error) {
       console.error('Error listing attendance:', error);
       return ErrorResponses.internalError('Failed to list attendance');
@@ -92,6 +94,8 @@ export function registerAttendanceRoutes(router: Router): void {
         end_date: url.searchParams.get('end_date')
           ? new Date(url.searchParams.get('end_date')!)
           : undefined,
+        page: url.searchParams.get('page') ? Number(url.searchParams.get('page')) : undefined,
+        limit: url.searchParams.get('limit') ? Number(url.searchParams.get('limit')) : undefined,
       };
       const reports = await attendanceService.getReports(env, input);
       return successResponse(reports);

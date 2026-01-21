@@ -1,14 +1,26 @@
 import { Suspense } from 'react'
+import { DocumentsContainer } from './documents-container'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Plus } from 'lucide-react'
 import Link from 'next/link'
-import { getDocuments } from '@/lib/actions/documents'
-import { DocumentList } from '@/components/documents/document-list'
 
-export default async function DocumentsPage() {
-  const result = await getDocuments()
-  const documents = result.success ? result.data || [] : []
+export const metadata = {
+  title: 'Documents | Inventory ERP',
+  description: 'Manage transfer, return, and waste documents',
+}
 
+function DocumentsSkeleton() {
+  return (
+    <div className="space-y-4">
+      {[...Array(5)].map((_, i) => (
+        <Skeleton key={i} className="h-16 rounded-lg" />
+      ))}
+    </div>
+  )
+}
+
+export default function DocumentsPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -26,8 +38,8 @@ export default async function DocumentsPage() {
         </Button>
       </div>
 
-      <Suspense fallback={<div>Loading...</div>}>
-        <DocumentList documents={documents} />
+      <Suspense fallback={<DocumentsSkeleton />}>
+        <DocumentsContainer />
       </Suspense>
     </div>
   )

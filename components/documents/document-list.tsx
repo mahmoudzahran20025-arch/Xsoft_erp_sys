@@ -5,9 +5,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { format } from 'date-fns'
-import { Eye, FileText, CheckCircle, Lock, Trash2 } from 'lucide-react'
+import { Eye, FileText, Trash2 } from 'lucide-react'
 import Link from 'next/link'
-import type { Document } from '@/db/schema'
+import type { Document } from '@/lib/actions/documents'
 
 interface DocumentListProps {
   documents: Document[]
@@ -16,12 +16,13 @@ interface DocumentListProps {
 
 export function DocumentList({ documents, onDelete }: DocumentListProps) {
   const getStatusBadge = (status: string) => {
-    const variants: Record<string, { variant: any; label: string }> = {
+    const variants: Record<string, { variant: "default" | "secondary" | "destructive" | "outline"; label: string }> = {
       draft: { variant: 'secondary', label: 'Draft' },
-      pending: { variant: 'default', label: 'Pending' },
+      pending: { variant: 'outline', label: 'Pending' },
       approved: { variant: 'default', label: 'Approved' },
       posted: { variant: 'default', label: 'Posted' },
-      locked: { variant: 'secondary', label: 'Locked' },
+      rejected: { variant: 'destructive', label: 'Rejected' },
+      archived: { variant: 'secondary', label: 'Archived' },
     }
     const config = variants[status] || variants.draft
     return <Badge variant={config.variant}>{config.label}</Badge>
@@ -32,6 +33,8 @@ export function DocumentList({ documents, onDelete }: DocumentListProps) {
       transfer: 'Transfer',
       return: 'Return',
       waste: 'Waste',
+      invoice: 'Invoice',
+      receipt: 'Receipt',
     }
     return labels[type] || type
   }
@@ -56,11 +59,12 @@ export function DocumentList({ documents, onDelete }: DocumentListProps) {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Document Number</TableHead>
+            <TableHead>No.</TableHead>
             <TableHead>Type</TableHead>
+            <TableHead>Branch</TableHead>
             <TableHead>Date</TableHead>
             <TableHead>Status</TableHead>
-            <TableHead className="text-right">Total Amount</TableHead>
+            <TableHead className="text-right">Total</TableHead>
             <TableHead className="text-right">Actions</TableHead>
           </TableRow>
         </TableHeader>
@@ -71,7 +75,11 @@ export function DocumentList({ documents, onDelete }: DocumentListProps) {
                 {document.document_number}
               </TableCell>
               <TableCell>
-                {getDocumentTypeLabel(document.document_type)}
+                {getDocumentTypeLabel(document.type)}
+              </TableCell>
+              <TableCell>
+                {/* TODO: Add branch name resolution or join in action */}
+                {document.title || document.branch_id}
               </TableCell>
               <TableCell>
                 {format(new Date(document.document_date), 'PP')}

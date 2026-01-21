@@ -3,6 +3,7 @@
 import { api } from '@/lib/api-client'
 import { auth } from '@clerk/nextjs/server'
 import { revalidatePath } from 'next/cache'
+import { shouldSkipAuth, DEV_MOCK_USER } from '@/lib/config'
 
 // ============================================================================
 // Types
@@ -58,6 +59,18 @@ export interface ProductFilters {
 }
 
 // ============================================================================
+// Auth Helper
+// ============================================================================
+
+async function getServerUserId(): Promise<string | null> {
+  if (shouldSkipAuth()) {
+    return DEV_MOCK_USER.clerk_id
+  }
+  const { userId } = await auth()
+  return userId
+}
+
+// ============================================================================
 // Product Functions
 // ============================================================================
 
@@ -66,9 +79,9 @@ export interface ProductFilters {
  */
 export async function getProducts(
   filters: ProductFilters = {}
-): Promise<{ success: boolean; data?: Product[]; error?: string }> {
+): Promise<{ success: boolean; data?: Product[]; meta?: any; aggregations?: any; error?: string }> {
   try {
-    const { userId } = await auth()
+    const userId = await getServerUserId()
     if (!userId) {
       return { success: false, error: 'Unauthorized' }
     }
@@ -82,10 +95,10 @@ export async function getProducts(
     const response = await api.get(`/api/products${query ? `?${query}` : ''}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch products')
+      throw new Error(response.error?.message || 'Failed to fetch products')
     }
 
-    return { success: true, data: response.data }
+    return { success: true, data: response.data, meta: response.meta, aggregations: response.aggregations }
   } catch (error) {
     console.error('Error fetching products:', error)
     return {
@@ -102,7 +115,7 @@ export async function getProductById(
   productId: string
 ): Promise<{ success: boolean; data?: Product; error?: string }> {
   try {
-    const { userId } = await auth()
+    const userId = await getServerUserId()
     if (!userId) {
       return { success: false, error: 'Unauthorized' }
     }
@@ -110,7 +123,7 @@ export async function getProductById(
     const response = await api.get(`/api/products/${productId}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch product')
+      throw new Error(response.error?.message || 'Failed to fetch product')
     }
 
     return { success: true, data: response.data }
@@ -130,7 +143,7 @@ export async function createProduct(
   data: CreateProductData
 ): Promise<{ success: boolean; data?: Product; error?: string }> {
   try {
-    const { userId } = await auth()
+    const userId = await getServerUserId()
     if (!userId) {
       return { success: false, error: 'Unauthorized' }
     }
@@ -138,7 +151,7 @@ export async function createProduct(
     const response = await api.post('/api/products', data)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to create product')
+      throw new Error(response.error?.message || 'Failed to create product')
     }
 
     revalidatePath('/dashboard/products')
@@ -161,7 +174,7 @@ export async function updateProduct(
   data: UpdateProductData
 ): Promise<{ success: boolean; data?: Product; error?: string }> {
   try {
-    const { userId } = await auth()
+    const userId = await getServerUserId()
     if (!userId) {
       return { success: false, error: 'Unauthorized' }
     }
@@ -169,7 +182,7 @@ export async function updateProduct(
     const response = await api.put(`/api/products/${productId}`, data)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to update product')
+      throw new Error(response.error?.message || 'Failed to update product')
     }
 
     revalidatePath('/dashboard/products')
@@ -191,7 +204,7 @@ export async function deleteProduct(
   productId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const { userId } = await auth()
+    const userId = await getServerUserId()
     if (!userId) {
       return { success: false, error: 'Unauthorized' }
     }
@@ -199,7 +212,7 @@ export async function deleteProduct(
     const response = await api.delete(`/api/products/${productId}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to delete product')
+      throw new Error(response.error?.message || 'Failed to delete product')
     }
 
     revalidatePath('/dashboard/products')
@@ -224,7 +237,7 @@ export async function updateProductStock(
   reason?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const { userId } = await auth()
+    const userId = await getServerUserId()
     if (!userId) {
       return { success: false, error: 'Unauthorized' }
     }
@@ -236,7 +249,7 @@ export async function updateProductStock(
     })
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to update product stock')
+      throw new Error(response.error?.message || 'Failed to update product stock')
     }
 
     revalidatePath('/dashboard/products')

@@ -21,9 +21,6 @@ import { toast } from 'sonner'
 import { getProducts } from '@/lib/actions/products'
 import { createSale } from '@/lib/actions/sales'
 import { getActiveShift } from '@/lib/actions/shifts'
-import { useCurrentUser } from '@/lib/hooks/use-auth'
-import { useAuth } from '@clerk/nextjs'
-import { Product } from '@/db/schema'
 import { PaymentDialog } from './payment-dialog'
 import { ShiftDialog } from './shift-dialog'
 
@@ -34,38 +31,46 @@ interface CartItem {
   total_price: number
 }
 
+// ... existing imports
+
 export function POSInterface() {
-  const { user } = useAuth()
+  const { user, isLoading: isUserLoading } = useCurrentUser()
   const [products, setProducts] = useState<Product[]>([])
   const [cart, setCart] = useState<CartItem[]>([])
   const [searchQuery, setSearchQuery] = useState('')
-  const [activeShift, setActiveShift] = useState<any>(null)
+  const [activeShift, setActiveShift] = useState<CashShift | null>(null)
   const [loading, setLoading] = useState(false)
   const [showPayment, setShowPayment] = useState(false)
   const [showShiftDialog, setShowShiftDialog] = useState(false)
 
   // Load products and active shift
   useEffect(() => {
-    loadProducts()
-    loadActiveShift()
-  }, [])
+    if (user?.branch_id) {
+      loadProducts(user.branch_id)
+      loadActiveShift(user.branch_id)
+    }
+  }, [user?.branch_id])
 
   const loadProducts = async () => {
-    const result = await getProducts({ active: true })
+    // Note: getProducts is currently global, but we pass status filter
+    const result = await getProducts({ status: 'active', limit: 100 })
     if (result.success) {
-      setProducts(result.data)
+      setProducts(result.data ?? [])
     }
   }
 
-  const loadActiveShift = async () => {
-    if (!user?.id) return
-    
-    const result = await getActiveShift(user.id)
-    if (result.success) {
-      setActiveShift(result.data)
-    } else {
-      // No active shift, show dialog to open one
-      setShowShiftDialog(true)
+  const loadActiveShift = async (branchId: string) => {
+    try {
+      const result = await getActiveShift(branchId)
+      if (result.success && result.data) {
+        setActiveShift(result.data)
+      } else {
+        // No active shift, show dialog to open one
+        setShowShiftDialog(true)
+      }
+    } catch (error) {
+      console.error('Failed to load shift', error)
+      toast.error('Failed to check shift status')
     }
   }
 
@@ -85,10 +90,10 @@ export function POSInterface() {
         cart.map((item) =>
           item.product.id === product.id
             ? {
-                ...item,
-                quantity: item.quantity + 1,
-                total_price: (item.quantity + 1) * item.unit_price,
-              }
+              ...item,
+              quantity: item.quantity + 1,
+              total_price: (item.quantity + 1) * item.unit_price,
+            }
             : item
         )
       )
@@ -156,15 +161,21 @@ export function POSInterface() {
     setLoading(true)
 
     try {
+      // Map mixed payment to supported backend timestamp or note
+      const backendPaymentMethod = paymentData.payment_method === 'mixed' ? 'cash' : (paymentData.payment_method as any)
+      const notes = paymentData.payment_method === 'mixed'
+        ? `Split payment: Cash ${paymentData.cash_amount}, Card ${paymentData.card_amount}`
+        : undefined
+
       const result = await createSale({
-        sale_date: new Date(),
         branch_id: user.branch_id!,
-        shift_id: activeShift.id,
-        cashier_id: user.id,
+        // shift_id is not in CreateSaleData types but likely handled by backend or needs update
+        // The CreateSaleData interface does not have shift_id, but the database schema does.
+        // Assuming backend infers it from active shift or we need to add it if schema supports it.
+        // Current CreateSaleData in sales.ts checks: branch_id, customer_name, items, payment_method, notes
         customer_name: paymentData.customer_name,
-        payment_method: paymentData.payment_method,
-        cash_amount: paymentData.cash_amount,
-        card_amount: paymentData.card_amount,
+        payment_method: backendPaymentMethod,
+        notes: notes,
         items: cart.map((item) => ({
           product_id: item.product.id,
           quantity: item.quantity,
@@ -176,7 +187,7 @@ export function POSInterface() {
         toast.success('Sale completed successfully')
         clearCart()
         setShowPayment(false)
-        
+
         // Optionally print receipt
         // printReceipt(result.data)
       } else {

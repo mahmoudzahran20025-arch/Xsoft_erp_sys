@@ -1,5 +1,5 @@
 import { Suspense } from 'react'
-import { auth } from '@clerk/nextjs/server'
+import { requireAuth } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 import { DailySnapshotsView } from '@/components/inventory/daily-snapshots-view'
 
@@ -9,7 +9,7 @@ export const metadata = {
 }
 
 export default async function DailySnapshotsPage() {
-  const { userId } = await auth()
+  const userId = await requireAuth()
 
   if (!userId) {
     redirect('/sign-in')

@@ -20,9 +20,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Edit, Trash2, Search } from 'lucide-react'
-import { deleteProduct } from '@/lib/actions/products'
-import { toast } from 'sonner'
+import { Edit, Trash2, Search, Filter, X } from 'lucide-react'
+import { useProducts, useDeleteProduct } from '@/lib/hooks/use-products'
+import { useCategories } from '@/lib/hooks/use-categories'
 import { useRouter } from 'next/navigation'
 import {
   AlertDialog,
@@ -35,61 +35,103 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { MobileCard, MobileCardGrid } from '@/components/ui/mobile-card-grid'
+import { Skeleton } from '@/components/ui/skeleton'
+import { EmptyState } from '@/components/ui/empty-state'
+import { useDebounce } from '@/lib/hooks/use-debounce'
 
-interface ProductListProps {
-  products: Product[]
-  categories: Category[]
+const ALL_CATEGORIES = '__all_categories__'
+const ALL_STATUS = '__all_status__'
+
+function TableSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row gap-4">
+        <Skeleton className="h-10 flex-1" />
+        <Skeleton className="h-10 w-[200px]" />
+        <Skeleton className="h-10 w-[150px]" />
+      </div>
+      <div className="rounded-md border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              {['Code', 'Name', 'Category', 'Cost', 'Price', 'Status', 'Actions'].map((h, i) => (
+                <TableHead key={i}><Skeleton className="h-4 w-16" /></TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {[...Array(5)].map((_, i) => (
+              <TableRow key={i}>
+                <TableCell><Skeleton className="h-4 w-20" /></TableCell>
+                <TableCell><Skeleton className="h-4 w-32" /></TableCell>
+                <TableCell><Skeleton className="h-4 w-24" /></TableCell>
+                <TableCell><Skeleton className="h-4 w-16" /></TableCell>
+                <TableCell><Skeleton className="h-4 w-12" /></TableCell>
+                <TableCell><Skeleton className="h-4 w-16" /></TableCell>
+                <TableCell><Skeleton className="h-4 w-16" /></TableCell>
+                <TableCell><Skeleton className="h-4 w-16" /></TableCell>
+                <TableCell><Skeleton className="h-8 w-8 rounded" /></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  )
 }
 
-export function ProductList({ products, categories }: ProductListProps) {
+
+
+export function ProductList() {
   const router = useRouter()
   const [deleteId, setDeleteId] = useState<string | null>(null)
-  const [isDeleting, setIsDeleting] = useState(false)
+
+  // Filters
   const [searchTerm, setSearchTerm] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState<string>('all')
-  const [statusFilter, setStatusFilter] = useState<string>('all')
+  const debouncedSearch = useDebounce(searchTerm, 500)
+  const [categoryFilter, setCategoryFilter] = useState<string>(ALL_CATEGORIES)
+  const [statusFilter, setStatusFilter] = useState<string>(ALL_STATUS)
+
+  // Hooks
+  const { data: products = [], isLoading: isProductsLoading, error } = useProducts({
+    search: debouncedSearch,
+    category_id: categoryFilter !== ALL_CATEGORIES ? categoryFilter : undefined,
+    status: statusFilter !== ALL_STATUS ? (statusFilter as 'active' | 'inactive') : undefined,
+  })
+  const { data: categories = [] } = useCategories()
+  const deleteProduct = useDeleteProduct()
+
+  const hasFilters = !!(searchTerm || categoryFilter !== ALL_CATEGORIES || statusFilter !== ALL_STATUS)
+
+  const clearFilters = () => {
+    setSearchTerm('')
+    setCategoryFilter(ALL_CATEGORIES)
+    setStatusFilter(ALL_STATUS)
+  }
 
   const handleDelete = async () => {
     if (!deleteId) return
-
-    setIsDeleting(true)
-    try {
-      const result = await deleteProduct(deleteId)
-      if (result.success) {
-        toast.success('Product deleted successfully')
-        router.refresh()
-      } else {
-        toast.error(result.error || 'Failed to delete product')
-      }
-    } catch {
-      toast.error('An error occurred while deleting the product')
-    } finally {
-      setIsDeleting(false)
-      setDeleteId(null)
-    }
+    await deleteProduct.mutateAsync(deleteId)
+    setDeleteId(null)
   }
-
-  // Filter products
-  const filteredProducts = products.filter((product) => {
-    const matchesSearch =
-      product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      product.code.toLowerCase().includes(searchTerm.toLowerCase())
-
-    const matchesCategory =
-      categoryFilter === 'all' || product.category_id === categoryFilter
-
-    const matchesStatus =
-      statusFilter === 'all' ||
-      (statusFilter === 'active' && product.active) ||
-      (statusFilter === 'inactive' && !product.active)
-
-    return matchesSearch && matchesCategory && matchesStatus
-  })
 
   const getCategoryName = (categoryId: string | null) => {
     if (!categoryId) return 'Uncategorized'
     const category = categories.find((c) => c.id === categoryId)
     return category?.name || 'Unknown'
+  }
+
+  if (isProductsLoading) {
+    return <TableSkeleton />
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-center">
+        <p className="text-destructive font-medium">Failed to load products</p>
+        <p className="text-sm text-muted-foreground">{(error as Error).message}</p>
+      </div>
+    )
   }
 
   return (
@@ -111,7 +153,7 @@ export function ProductList({ products, categories }: ProductListProps) {
               <SelectValue placeholder="All Categories" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Categories</SelectItem>
+              <SelectItem value={ALL_CATEGORIES}>All Categories</SelectItem>
               {categories.map((category) => (
                 <SelectItem key={category.id} value={category.id}>
                   {category.name}
@@ -124,63 +166,72 @@ export function ProductList({ products, categories }: ProductListProps) {
               <SelectValue placeholder="All Status" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Status</SelectItem>
+              <SelectItem value={ALL_STATUS}>All Status</SelectItem>
               <SelectItem value="active">Active</SelectItem>
               <SelectItem value="inactive">Inactive</SelectItem>
             </SelectContent>
           </Select>
+          {hasFilters && (
+            <Button variant="ghost" size="icon" onClick={clearFilters} title="Clear Filters">
+              <X className="h-4 w-4" />
+            </Button>
+          )}
         </div>
 
         {/* Mobile Card View */}
-        <MobileCardGrid>
-          {filteredProducts.map((product) => (
-            <MobileCard
-              key={product.id}
-              title={product.name}
-              subtitle={product.code}
-              fields={[
-                {
-                  label: 'Category',
-                  value: getCategoryName(product.category_id),
-                },
-                {
-                  label: 'Type',
-                  value: <Badge variant="outline">{product.product_type}</Badge>,
-                },
-                {
-                  label: 'Cost Price',
-                  value: `$${product.cost_price.toFixed(2)}`,
-                },
-                {
-                  label: 'Selling Price',
-                  value: `$${product.selling_price.toFixed(2)}`,
-                },
-                {
-                  label: 'Status',
-                  value: (
-                    <Badge variant={product.active ? 'default' : 'secondary'}>
-                      {product.active ? 'Active' : 'Inactive'}
-                    </Badge>
-                  ),
-                },
-              ]}
-              actions={[
-                {
-                  label: 'Edit',
-                  icon: Edit,
-                  onClick: () => router.push(`/dashboard/products/${product.id}/edit`),
-                },
-                {
-                  label: 'Delete',
-                  icon: Trash2,
-                  onClick: () => setDeleteId(product.id),
-                  variant: 'destructive',
-                },
-              ]}
-              onClick={() => router.push(`/dashboard/products/${product.id}/edit`)}
+        <div className="lg:hidden">
+          {products.length === 0 ? (
+            <EmptyState
+              title="No products found"
+              description={hasFilters ? "No products match your current filters." : "Get started by creating your first product."}
+              icon={Filter}
+              action={hasFilters ? { label: "Clear Filters", onClick: clearFilters, icon: X } : undefined}
             />
-          ))}
-        </MobileCardGrid>
+          ) : (
+            <MobileCardGrid>
+              {products.map((product) => (
+                <MobileCard
+                  key={product.id}
+                  title={product.name}
+                  subtitle={product.code}
+                  fields={[
+                    {
+                      label: 'Category',
+                      value: getCategoryName(product.category_id),
+                    },
+
+                    {
+                      label: 'Price',
+                      value: `$${product.selling_price.toFixed(2)}`,
+                    },
+                    {
+                      label: 'Status',
+                      value: (
+                        <Badge variant={product.status === 'active' ? 'default' : 'secondary'}>
+                          {product.status === 'active' ? 'Active' : 'Inactive'}
+                        </Badge>
+                      ),
+                    },
+                  ]}
+                  actions={[
+                    {
+                      label: 'Edit',
+                      icon: Edit,
+                      onClick: () => router.push(`/dashboard/products/${product.id}/edit`),
+                    },
+                    {
+                      label: 'Delete',
+                      icon: Trash2,
+                      onClick: () => setDeleteId(product.id),
+                      variant: 'destructive',
+                    },
+                  ]}
+                  onClick={() => router.push(`/dashboard/products/${product.id}/edit`)}
+                />
+              ))}
+            </MobileCardGrid>
+          )}
+        </div>
 
         {/* Desktop Table */}
         <div className="hidden lg:block rounded-md border">
@@ -190,8 +241,6 @@ export function ProductList({ products, categories }: ProductListProps) {
                 <TableHead>Code</TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead>Category</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Unit</TableHead>
                 <TableHead className="text-right">Cost Price</TableHead>
                 <TableHead className="text-right">Selling Price</TableHead>
                 <TableHead>Status</TableHead>
@@ -199,24 +248,24 @@ export function ProductList({ products, categories }: ProductListProps) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredProducts.length === 0 ? (
+              {products.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={9} className="text-center text-muted-foreground">
-                    {searchTerm || categoryFilter !== 'all' || statusFilter !== 'all'
-                      ? 'No products match your filters'
-                      : 'No products found. Create your first product to get started.'}
+                  <TableCell colSpan={9}>
+                    <EmptyState
+                      title="No products found"
+                      description={hasFilters ? "No products match your current filters." : "Get started by creating your first product."}
+                      icon={Filter}
+                      action={hasFilters ? { label: "Clear Filters", onClick: clearFilters, icon: X } : undefined}
+                    />
                   </TableCell>
                 </TableRow>
               ) : (
-                filteredProducts.map((product) => (
+                products.map((product) => (
                   <TableRow key={product.id}>
                     <TableCell className="font-medium">{product.code}</TableCell>
                     <TableCell>{product.name}</TableCell>
                     <TableCell>{getCategoryName(product.category_id)}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{product.product_type}</Badge>
-                    </TableCell>
-                    <TableCell>{product.unit}</TableCell>
+
                     <TableCell className="text-right">
                       ${product.cost_price.toFixed(2)}
                     </TableCell>
@@ -225,9 +274,9 @@ export function ProductList({ products, categories }: ProductListProps) {
                     </TableCell>
                     <TableCell>
                       <Badge
-                        variant={product.active ? 'default' : 'secondary'}
+                        variant={product.status === 'active' ? 'default' : 'secondary'}
                       >
-                        {product.active ? 'Active' : 'Inactive'}
+                        {product.status === 'active' ? 'Active' : 'Inactive'}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
@@ -259,7 +308,7 @@ export function ProductList({ products, categories }: ProductListProps) {
 
         {/* Results count */}
         <div className="text-sm text-muted-foreground">
-          Showing {filteredProducts.length} of {products.length} products
+          Showing {products.length} products
         </div>
       </div>
 
@@ -273,9 +322,9 @@ export function ProductList({ products, categories }: ProductListProps) {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDelete} disabled={isDeleting}>
-              {isDeleting ? 'Deleting...' : 'Delete'}
+            <AlertDialogCancel disabled={deleteProduct.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} disabled={deleteProduct.isPending}>
+              {deleteProduct.isPending ? 'Deleting...' : 'Delete'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -15,38 +15,38 @@ import * as inventoryService from '../services/inventory';
  */
 function validateStockAdjustment(data: any): { valid: boolean; errors?: Record<string, string> } {
   const errors: Record<string, string> = {};
-  
+
   // Validate product_id
   if (!data.product_id || typeof data.product_id !== 'string') {
     errors.product_id = 'Product ID is required';
   }
-  
+
   // Validate branch_id
   if (!data.branch_id || typeof data.branch_id !== 'string') {
     errors.branch_id = 'Branch ID is required';
   }
-  
+
   // Validate quantity
   if (data.quantity === undefined || typeof data.quantity !== 'number') {
     errors.quantity = 'Quantity is required and must be a number';
   } else if (data.quantity === 0) {
     errors.quantity = 'Quantity cannot be zero';
   }
-  
+
   // Validate created_by
   if (!data.created_by || typeof data.created_by !== 'string') {
     errors.created_by = 'Created by user ID is required';
   }
-  
+
   // Validate notes (optional)
   if (data.notes !== undefined && typeof data.notes !== 'string') {
     errors.notes = 'Notes must be a string';
   }
-  
+
   if (Object.keys(errors).length > 0) {
     return { valid: false, errors };
   }
-  
+
   return { valid: true };
 }
 
@@ -54,7 +54,7 @@ function validateStockAdjustment(data: any): { valid: boolean; errors?: Record<s
  * Register inventory routes
  */
 export function registerInventoryRoutes(router: Router): void {
-  router.get('/api/inventory', requirePermission('inventory:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.get('/api/inventory', requirePermission('inventory.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const url = new URL(request.url);
       const branchId = url.searchParams.get('branch_id');
@@ -69,7 +69,7 @@ export function registerInventoryRoutes(router: Router): void {
     }
   }));
 
-  router.get('/api/inventory/:id', requirePermission('inventory:read')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
+  router.get('/api/inventory/:id', requirePermission('inventory.read')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
     try {
       const url = new URL(request.url);
       const branchId = url.searchParams.get('branch_id');
@@ -91,7 +91,7 @@ export function registerInventoryRoutes(router: Router): void {
     '/api/inventory/adjust',
     auditLog('inventory', 'update')(
       preventApprovedModification('inventory')(
-        requirePermission('inventory:write')(async (request: AuthenticatedRequest, env: Env) => {
+        requirePermission('inventory.write')(async (request: AuthenticatedRequest, env: Env) => {
           try {
             const body: any = await request.json();
             const validation = validateStockAdjustment(body);
@@ -120,7 +120,7 @@ export function registerInventoryRoutes(router: Router): void {
     )
   );
 
-  router.get('/api/inventory/movements', requirePermission('inventory:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.get('/api/inventory/movements', requirePermission('inventory.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const url = new URL(request.url);
       const productId = url.searchParams.get('product_id');
@@ -140,7 +140,7 @@ export function registerInventoryRoutes(router: Router): void {
     }
   }));
 
-  router.post('/api/inventory/movements', requirePermission('inventory:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.post('/api/inventory/movements', requirePermission('inventory.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const body: any = await request.json();
 
@@ -184,7 +184,7 @@ export function registerInventoryRoutes(router: Router): void {
     }
   }));
 
-  router.post('/api/inventory/current', requirePermission('inventory:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.post('/api/inventory/current', requirePermission('inventory.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const body: any = await request.json();
       const filters = body?.filters ?? {};
@@ -193,7 +193,7 @@ export function registerInventoryRoutes(router: Router): void {
         return ErrorResponses.badRequest('Branch ID is required');
       }
 
-      const inventory = await inventoryService.getCurrentInventory(env, {
+      const result = await inventoryService.getCurrentInventory(env, {
         branch_id: filters.branch_id,
         category_id: typeof filters.category_id === 'string' ? filters.category_id : undefined,
         low_stock: typeof filters.low_stock === 'boolean' ? filters.low_stock : undefined,
@@ -201,14 +201,37 @@ export function registerInventoryRoutes(router: Router): void {
         limit: typeof filters.limit === 'number' ? filters.limit : undefined,
       });
 
-      return successResponse(inventory);
+      return successResponse(result.data, result.meta, result.aggregations);
     } catch (error) {
       console.error('Error fetching current inventory:', error);
       return ErrorResponses.databaseError('Failed to fetch current inventory');
     }
   }));
 
-  router.get('/api/inventory/stats', requirePermission('inventory:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.get('/api/inventory/current', requirePermission('inventory.read')(async (request: AuthenticatedRequest, env: Env) => {
+    try {
+      const url = new URL(request.url);
+      const branchId = url.searchParams.get('branch_id');
+      if (!branchId) {
+        return ErrorResponses.badRequest('Branch ID is required');
+      }
+
+      const result = await inventoryService.getCurrentInventory(env, {
+        branch_id: branchId,
+        category_id: url.searchParams.get('category_id') || undefined,
+        low_stock: url.searchParams.get('low_stock') === 'true' ? true : url.searchParams.get('low_stock') === 'false' ? false : undefined,
+        page: url.searchParams.get('page') ? Number(url.searchParams.get('page')) : undefined,
+        limit: url.searchParams.get('limit') ? Number(url.searchParams.get('limit')) : undefined,
+      });
+
+      return successResponse(result.data, result.meta, result.aggregations);
+    } catch (error) {
+      console.error('Error fetching current inventory:', error);
+      return ErrorResponses.databaseError('Failed to fetch current inventory');
+    }
+  }));
+
+  router.get('/api/inventory/stats', requirePermission('inventory.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const url = new URL(request.url);
       const branchId = url.searchParams.get('branch_id') || undefined;
@@ -223,17 +246,17 @@ export function registerInventoryRoutes(router: Router): void {
   /**
    * Get branch inventory balances
    */
-  router.get('/api/inventory/branch-balances', requirePermission('inventory:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.get('/api/inventory/branch-balances', requirePermission('inventory.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const url = new URL(request.url);
       const branchId = url.searchParams.get('branch_id');
-      
+
       if (!branchId) {
         return ErrorResponses.badRequest('Branch ID is required');
       }
 
       const result = await inventoryService.getBranchInventoryBalances(env, branchId);
-      
+
       if (!result.success) {
         return ErrorResponses.notFound('Failed to fetch branch inventory balances');
       }

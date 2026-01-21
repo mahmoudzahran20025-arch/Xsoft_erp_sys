@@ -6,7 +6,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge'
 import { format } from 'date-fns'
 import { ArrowLeftRight, RotateCcw, Trash2 } from 'lucide-react'
-import { clientApi } from '@/lib/client-api'
+import { useClientApi } from '@/lib/hooks/use-client-api'
 
 interface DocumentPreviewStepProps {
   data: any
@@ -17,26 +17,33 @@ interface DocumentPreviewStepProps {
 export function DocumentPreviewStep({ data }: DocumentPreviewStepProps) {
   const [branches, setBranches] = React.useState<Record<string, any>>({})
   const [products, setProducts] = React.useState<Record<string, any>>({})
+  const { api, isLoaded } = useClientApi()
 
   React.useEffect(() => {
+    if (!isLoaded) return
+
     // Fetch branches and products for display
     Promise.all([
-      clientApi.get('/api/branches'),
-      clientApi.get('/api/products'),
+      api.get('/api/branches'),
+      api.get('/api/products'),
     ]).then(([branchesData, productsData]) => {
       const branchMap: Record<string, any> = {}
-      branchesData.branches?.forEach((b: any) => {
+      const branchList = branchesData.data || (branchesData as any).branches || []
+      branchList.forEach((b: any) => {
         branchMap[b.id] = b
       })
       setBranches(branchMap)
 
       const productMap: Record<string, any> = {}
-      productsData.products?.forEach((p: any) => {
+      const productList = productsData.data || (productsData as any).products || []
+      productList.forEach((p: any) => {
         productMap[p.id] = p
       })
       setProducts(productMap)
+    }).catch((error) => {
+      console.error('Error fetching data:', error)
     })
-  }, [])
+  }, [api, isLoaded])
 
   const getDocumentTypeInfo = () => {
     switch (data.document_type) {
@@ -139,7 +146,7 @@ export function DocumentPreviewStep({ data }: DocumentPreviewStepProps) {
                 {(data.items || []).map((item: any, index: number) => {
                   const product = products[item.product_id]
                   const total = item.quantity * item.unit_price
-                  
+
                   return (
                     <TableRow key={index}>
                       <TableCell>

@@ -11,12 +11,14 @@ import { APIResponse, ErrorResponse } from '../types/api';
  */
 export function successResponse<T>(
   data: T,
-  meta?: { page?: number; limit?: number; total?: number }
+  meta?: { page?: number; limit?: number; total?: number; pages?: number; filters?: Record<string, any> },
+  aggregations?: Record<string, any>
 ): Response {
   const response: APIResponse<T> = {
     success: true,
     data,
-    ...(meta && { meta })
+    ...(meta && { meta }),
+    ...(aggregations && { aggregations })
   };
 
   return new Response(JSON.stringify(response), {
@@ -85,12 +87,14 @@ export const ErrorResponses = {
 export function successResponseWithStatus<T>(
   data: T,
   status: number,
-  meta?: { page?: number; limit?: number; total?: number }
+  meta?: { page?: number; limit?: number; total?: number; pages?: number; filters?: Record<string, any> },
+  aggregations?: Record<string, any>
 ): Response {
   const response: APIResponse<T> = {
     success: true,
     data,
-    ...(meta && { meta })
+    ...(meta && { meta }),
+    ...(aggregations && { aggregations })
   };
 
   return new Response(JSON.stringify(response), {

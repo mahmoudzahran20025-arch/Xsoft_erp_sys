@@ -29,6 +29,9 @@ import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
 
+// Constant for "no parent" value (Radix requires non-empty strings)
+const NO_PARENT = '__no_parent__'
+
 const categoryFormSchema = z.object({
   name: z.string().min(1, 'Category name is required'),
   parent_id: z.string().optional(),
@@ -47,14 +50,15 @@ export function CategoryForm({ category, categories, mode }: CategoryFormProps) 
   const router = useRouter()
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  // Filter out current category and its descendants from parent options
-  const availableParents = categories.filter((c) => c.id !== category?.id)
+  // Ensure categories is always an array and filter out current category
+  const safeCategories = Array.isArray(categories) ? categories : []
+  const availableParents = safeCategories.filter((c) => c.id !== category?.id)
 
   const form = useForm<CategoryFormValues>({
     resolver: zodResolver(categoryFormSchema),
     defaultValues: {
       name: category?.name || '',
-      parent_id: category?.parent_id || undefined,
+      parent_id: category?.parent_id || NO_PARENT,
       active: category?.active !== undefined ? category.active : true,
     },
   })
@@ -63,16 +67,17 @@ export function CategoryForm({ category, categories, mode }: CategoryFormProps) 
     setIsSubmitting(true)
     try {
       let result
+      const parentId = data.parent_id === NO_PARENT ? null : (data.parent_id || null)
       if (mode === 'create') {
         result = await createCategory({
           name: data.name,
-          parent_id: data.parent_id || null,
+          parent_id: parentId,
           active: data.active,
         })
       } else if (category) {
         result = await updateCategory(category.id, {
           name: data.name,
-          parent_id: data.parent_id || null,
+          parent_id: parentId,
           active: data.active,
         })
       }
@@ -130,7 +135,7 @@ export function CategoryForm({ category, categories, mode }: CategoryFormProps) 
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
-                  <SelectItem value="">No parent (root category)</SelectItem>
+                  <SelectItem value={NO_PARENT}>No parent (root category)</SelectItem>
                   {availableParents.map((cat) => (
                     <SelectItem key={cat.id} value={cat.id}>
                       {cat.name}

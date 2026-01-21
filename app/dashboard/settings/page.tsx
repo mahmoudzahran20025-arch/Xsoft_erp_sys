@@ -1,30 +1,25 @@
 import { Suspense } from 'react'
-import { redirect } from 'next/navigation'
-import { getCurrentUser } from '@/lib/auth'
-import { SettingsView } from './settings-view'
+import { SettingsContainer } from './settings-container'
+import { Skeleton } from '@/components/ui/skeleton'
 
 export const metadata = {
   title: 'Settings | Inventory ERP',
   description: 'Configure system settings',
 }
 
-async function getUser() {
-  const user = await getCurrentUser()
-  if (!user) {
-    redirect('/sign-in')
-  }
-
-  // Only Admin users can access settings
-  if (user.role !== 'Admin') {
-    redirect('/unauthorized')
-  }
-
-  return user
+function SettingsSkeleton() {
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 md:grid-cols-2">
+        {[...Array(4)].map((_, i) => (
+          <Skeleton key={i} className="h-32 rounded-lg" />
+        ))}
+      </div>
+    </div>
+  )
 }
 
-export default async function SettingsPage() {
-  const user = await getUser()
-
+export default function SettingsPage() {
   return (
     <div className="space-y-6">
       <div>
@@ -34,8 +29,8 @@ export default async function SettingsPage() {
         </p>
       </div>
 
-      <Suspense fallback={<div>Loading...</div>}>
-        <SettingsView user={user} />
+      <Suspense fallback={<SettingsSkeleton />}>
+        <SettingsContainer />
       </Suspense>
     </div>
   )

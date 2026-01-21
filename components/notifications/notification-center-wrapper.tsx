@@ -1,5 +1,3 @@
-'use client'
-
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { NotificationCenter, type Notification } from '@/components/ui/notification-center'
@@ -9,21 +7,21 @@ import {
   markAllNotificationsAsRead,
   clearAllNotifications,
 } from '@/lib/actions/notifications'
-import { useUser } from '@clerk/nextjs'
+import { useCurrentUser } from '@/lib/hooks/use-auth'
 
 /**
  * NotificationCenterWrapper - Fetches and manages real notifications
  * Requirements: 39.1-39.10
  */
 export function NotificationCenterWrapper() {
-  const { user } = useUser()
+  const { user, isLoaded } = useCurrentUser()
   const router = useRouter()
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [loading, setLoading] = useState(true)
 
   // Fetch notifications on mount and periodically
   useEffect(() => {
-    if (!user) return
+    if (!isLoaded || !user) return
 
     const fetchNotifications = async () => {
       const result = await getUserNotifications(user.id)
@@ -39,7 +37,7 @@ export function NotificationCenterWrapper() {
     const interval = setInterval(fetchNotifications, 30000)
 
     return () => clearInterval(interval)
-  }, [user])
+  }, [user, isLoaded])
 
   const handleNotificationClick = async (notification: Notification) => {
     // Mark as read

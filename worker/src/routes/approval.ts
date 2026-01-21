@@ -11,7 +11,7 @@ import { successResponse, ErrorResponses } from '../utils/response';
 import { AuthenticatedRequest, requirePermission } from '../middleware';
 import * as workflowService from '../services/workflow';
 import { WorkflowStatus } from '../types/workflow';
-import { UserRole } from '../types/roles';
+import { type UserRole } from '../auth-constants';
 
 export function registerApprovalRoutes(router: Router): void {
   const transitionHandler = (newStatus: WorkflowStatus) => {

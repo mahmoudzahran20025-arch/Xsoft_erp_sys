@@ -9,7 +9,7 @@ import { AuthenticatedRequest, requirePermission, auditLog } from '../middleware
 import * as taskService from '../services/tasks'
 
 export function registerTaskRoutes(router: Router): void {
-  router.get('/api/tasks', requirePermission('tasks:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.get('/api/tasks', requirePermission('tasks.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const url = new URL(request.url)
       const filters: taskService.TaskFilters = {
@@ -20,15 +20,15 @@ export function registerTaskRoutes(router: Router): void {
         page: url.searchParams.get('page') ? Number(url.searchParams.get('page')) : undefined,
         limit: url.searchParams.get('limit') ? Number(url.searchParams.get('limit')) : undefined,
       }
-      const tasks = await taskService.list(env, filters)
-      return successResponse(tasks)
+      const result = await taskService.list(env, filters)
+      return successResponse(result.data, result.meta, result.aggregations)
     } catch (error) {
       console.error('Error listing tasks:', error)
       return ErrorResponses.internalError('Failed to list tasks')
     }
   }))
 
-  router.get('/api/tasks/:id', requirePermission('tasks:read')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
+  router.get('/api/tasks/:id', requirePermission('tasks.read')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
     try {
       const task = await taskService.get(env, params!.id)
       if (!task) {
@@ -43,22 +43,22 @@ export function registerTaskRoutes(router: Router): void {
 
   router.post(
     '/api/tasks',
-    requirePermission('tasks:write')(
+    requirePermission('tasks.write')(
       auditLog('task', 'create')(async (request: AuthenticatedRequest, env: Env) => {
         try {
           const body: any = await request.json()
-          if (!body?.title || !body?.branch_id) {
-            return ErrorResponses.badRequest('title and branch_id are required')
+          if (!body?.title || !body?.branch_id || !body?.assigned_to || !body?.due_date) {
+            return ErrorResponses.badRequest('title, branch_id, assigned_to, and due_date are required')
           }
           const created = await taskService.create(env, {
             title: body.title,
-            description: body.description,
-            assigned_to: body.assigned_to || undefined,
+            description: body.description || '', // Default to empty string if missing (assuming not strictly required by UI but required by DB)
+            assigned_to: body.assigned_to,
             branch_id: body.branch_id,
             status: body.status,
             priority: body.priority,
-            due_date: body.due_date ? new Date(body.due_date) : undefined,
-            assigned_by: request.userId!,
+            due_date: new Date(body.due_date),
+            created_by: request.userId!,
           })
           return createdResponse(created)
         } catch (error) {
@@ -74,7 +74,7 @@ export function registerTaskRoutes(router: Router): void {
 
   router.put(
     '/api/tasks/:id',
-    requirePermission('tasks:write')(
+    requirePermission('tasks.write')(
       auditLog('task', 'update')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
         try {
           const body: any = await request.json()
@@ -102,7 +102,7 @@ export function registerTaskRoutes(router: Router): void {
 
   router.delete(
     '/api/tasks/:id',
-    requirePermission('tasks:write')(
+    requirePermission('tasks.write')(
       auditLog('task', 'delete')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
         try {
           await taskService.remove(env, params!.id)

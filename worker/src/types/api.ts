@@ -19,7 +19,10 @@ export interface APIResponse<T = any> {
     page?: number;
     limit?: number;
     total?: number;
+    pages?: number;
+    filters?: Record<string, any>;
   };
+  aggregations?: Record<string, any>;
 }
 
 /**

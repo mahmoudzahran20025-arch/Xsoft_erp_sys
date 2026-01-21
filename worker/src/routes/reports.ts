@@ -40,7 +40,7 @@ export function registerReportsRoutes(router: Router): void {
   /**
    * GET /api/reports/sales - Get sales report
    */
-  router.get('/api/reports/sales', requirePermission('reports:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.get('/api/reports/sales', requirePermission('reports.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const cache = (caches as any).default;
       const cacheKey = new Request(request.url, request);
@@ -58,35 +58,35 @@ export function registerReportsRoutes(router: Router): void {
       const startDateStr = url.searchParams.get('start_date');
       const endDateStr = url.searchParams.get('end_date');
       const branchId = url.searchParams.get('branch_id') || undefined;
-      
+
       // Build options
       const options: {
         start_date?: Date;
         end_date?: Date;
         branch_id?: string;
       } = {};
-      
+
       if (startDateStr) {
         options.start_date = new Date(startDateStr);
         if (isNaN(options.start_date.getTime())) {
           return ErrorResponses.badRequest('Invalid start_date format');
         }
       }
-      
+
       if (endDateStr) {
         options.end_date = new Date(endDateStr);
         if (isNaN(options.end_date.getTime())) {
           return ErrorResponses.badRequest('Invalid end_date format');
         }
       }
-      
+
       if (branchId) {
         options.branch_id = branchId;
       }
-      
+
       // Get report
       const report = await reportsService.getSalesReport(env, options);
-      
+
       response = successResponse(report);
       response.headers.set('Cache-Control', 's-maxage=3600'); // Cache for 1 hour
       cache.put(cacheKey, response.clone());
@@ -101,7 +101,7 @@ export function registerReportsRoutes(router: Router): void {
   /**
    * POST /api/reports/sales - Get sales report with filters
    */
-  router.post('/api/reports/sales', requirePermission('reports:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.post('/api/reports/sales', requirePermission('reports.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const filters = await parseFilters(request);
       const report = await reportsService.getSalesReport(env, {
@@ -119,7 +119,7 @@ export function registerReportsRoutes(router: Router): void {
   /**
    * GET /api/reports/inventory - Get inventory report
    */
-  router.get('/api/reports/inventory', requirePermission('reports:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.get('/api/reports/inventory', requirePermission('reports.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const cache = (caches as any).default;
       const cacheKey = new Request(request.url, request);
@@ -135,19 +135,19 @@ export function registerReportsRoutes(router: Router): void {
       // Parse query parameters
       const url = new URL(request.url);
       const branchId = url.searchParams.get('branch_id') || undefined;
-      
+
       // Build options
       const options: {
         branch_id?: string;
       } = {};
-      
+
       if (branchId) {
         options.branch_id = branchId;
       }
-      
+
       // Get report
       const report = await reportsService.getInventoryReport(env, options);
-      
+
       response = successResponse(report);
       response.headers.set('Cache-Control', 's-maxage=3600'); // Cache for 1 hour
       cache.put(cacheKey, response.clone());
@@ -162,7 +162,7 @@ export function registerReportsRoutes(router: Router): void {
   /**
    * POST /api/reports/inventory - Get inventory report with filters
    */
-  router.post('/api/reports/inventory', requirePermission('reports:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.post('/api/reports/inventory', requirePermission('reports.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const filters = await parseFilters(request);
       const report = await reportsService.getInventoryReport(env, {
@@ -178,7 +178,7 @@ export function registerReportsRoutes(router: Router): void {
   /**
    * POST /api/reports/variance - Get variance report
    */
-  router.post('/api/reports/variance', requirePermission('reports:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.post('/api/reports/variance', requirePermission('reports.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const filters = await parseFilters(request);
       const report = await reportsService.getVarianceReport(env, {
@@ -197,7 +197,7 @@ export function registerReportsRoutes(router: Router): void {
   /**
    * GET /api/reports/dashboard - Get dashboard metrics
    */
-  router.get('/api/reports/dashboard', requirePermission('reports:read')(async (request: AuthenticatedRequest, env: Env) => {
+  router.get('/api/reports/dashboard', requirePermission('reports.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
       const cache = (caches as any).default;
       const cacheKey = new Request(request.url, request);
@@ -213,19 +213,19 @@ export function registerReportsRoutes(router: Router): void {
       // Parse query parameters
       const url = new URL(request.url);
       const branchId = url.searchParams.get('branch_id') || undefined;
-      
+
       // Build options
       const options: {
         branch_id?: string;
       } = {};
-      
+
       if (branchId) {
         options.branch_id = branchId;
       }
-      
+
       // Get metrics
       const metrics = await reportsService.getDashboardMetrics(env, options);
-      
+
       response = successResponse(metrics);
       response.headers.set('Cache-Control', 's-maxage=3600'); // Cache for 1 hour
       cache.put(cacheKey, response.clone());

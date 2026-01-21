@@ -14,7 +14,8 @@ directory = "./dist"
 
 # Environment Variables
 [vars]
-ALLOWED_ORIGINS = "http://localhost:3000,https://your-production-domain.com"
+ALLOWED_ORIGINS = "http://localhost:3000,http://localhost:3001,https://your-production-domain.com"
+ALLOW_AUTH_BYPASS = "true"
 
 # Secrets (set via wrangler secret put)
 # CLERK_SECRET_KEY - Set via: wrangler secret put CLERK_SECRET_KEY

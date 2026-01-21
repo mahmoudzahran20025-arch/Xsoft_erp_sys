@@ -25,6 +25,7 @@ import { SaleDetailsDialog } from './sale-details-dialog'
 export function SalesList() {
   const { user } = useCurrentUser()
   const [sales, setSales] = useState<Sale[]>([])
+  const [totalSales, setTotalSales] = useState(0)
   const [branches, setBranches] = useState<Branch[]>([])
   const [loading, setLoading] = useState(false)
   const [selectedBranch, setSelectedBranch] = useState<string>('all')
@@ -42,7 +43,7 @@ export function SalesList() {
   const loadBranches = async () => {
     const result = await getBranches()
     if (result.success) {
-      setBranches(result.data)
+      setBranches(result.data ?? [])
     }
   }
 
@@ -55,7 +56,8 @@ export function SalesList() {
       })
 
       if (result.success) {
-        setSales(result.data)
+        setSales(result.data ?? [])
+        setTotalSales(result.meta?.total ?? (result.data?.length ?? 0))
       } else {
         toast.error(result.error || 'Failed to load sales')
       }
@@ -179,6 +181,9 @@ export function SalesList() {
               </div>
             </ScrollArea>
           )}
+          <div className="pt-4 text-sm text-muted-foreground">
+            Showing {sales.length} of {totalSales} sales
+          </div>
         </CardContent>
       </Card>
 

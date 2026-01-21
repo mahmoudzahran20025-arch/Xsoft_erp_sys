@@ -20,6 +20,7 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
+    "@clerk/backend": "^2.29.3",
     "drizzle-orm": "^0.29.3",
     "hono": "^3.12.0"
   },

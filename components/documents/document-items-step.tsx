@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Plus, Trash2 } from 'lucide-react'
-import { clientApi } from '@/lib/client-api'
+import { useClientApi } from '@/lib/hooks/use-client-api'
 
 interface DocumentItemsStepProps {
   data: any
@@ -17,18 +17,21 @@ interface DocumentItemsStepProps {
 
 export function DocumentItemsStep({ data, onChange, errors }: DocumentItemsStepProps) {
   const [products, setProducts] = React.useState<Array<{ id: string; name: string; code: string; unit: string; cost_price: number }>>([])
+  const { api, isLoaded } = useClientApi()
 
   React.useEffect(() => {
-    // Fetch products
-    clientApi.get('/api/products')
+    if (!isLoaded) return
+
+    // Fetch products with authenticated token
+    api.get('/api/products')
       .then((response) => {
-        const products = response.data || response.products || []
+        const products = response.data || (response as any).products || []
         setProducts(products)
       })
       .catch((error) => {
         console.error('Error fetching products:', error)
       })
-  }, [])
+  }, [api, isLoaded])
 
   const items = data.items || []
 
@@ -53,7 +56,7 @@ export function DocumentItemsStep({ data, onChange, errors }: DocumentItemsStepP
   const updateItem = (index: number, field: string, value: any) => {
     const newItems = [...items]
     newItems[index] = { ...newItems[index], [field]: value }
-    
+
     // Auto-fill unit price when product is selected
     if (field === 'product_id') {
       const product = products.find(p => p.id === value)
@@ -61,7 +64,7 @@ export function DocumentItemsStep({ data, onChange, errors }: DocumentItemsStepP
         newItems[index].unit_price = product.cost_price
       }
     }
-    
+
     onChange({ items: newItems })
   }
 
@@ -109,7 +112,7 @@ export function DocumentItemsStep({ data, onChange, errors }: DocumentItemsStepP
             <TableBody>
               {items.map((item: any, index: number) => {
                 const total = item.quantity * item.unit_price
-                
+
                 return (
                   <TableRow key={index}>
                     <TableCell>

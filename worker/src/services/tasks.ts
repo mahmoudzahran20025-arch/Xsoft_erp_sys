@@ -4,7 +4,7 @@
  * Business logic for operational tasks (planning/assignment).
  */
 
-import { and, desc, eq, gte, lte } from 'drizzle-orm'
+import { and, desc, eq, gte, lte, sql } from 'drizzle-orm'
 import { getDatabase, schema } from '../db'
 import type { Env } from '../types/env'
 
@@ -22,12 +22,12 @@ export interface TaskFilters {
 export interface CreateTaskInput {
   title: string
   description?: string
-  assigned_to?: string
+  assigned_to: string
   branch_id: string
   status?: 'pending' | 'in_progress' | 'completed' | 'cancelled'
   priority?: 'low' | 'medium' | 'high' | 'urgent'
-  due_date?: Date
-  assigned_by: string
+  due_date: Date
+  created_by: string
 }
 
 export interface UpdateTaskInput {
@@ -65,28 +65,82 @@ export async function list(_env: Env, filters: TaskFilters = {}) {
   }
 
   const page = filters.page ?? 1
-  const limit = filters.limit ?? 50
+  const limit = Math.min(filters.limit ?? 50, 100)
   const offset = (page - 1) * limit
 
-  const rows = await db
+  const countResult = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(schema.tasks)
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .get()
+
+  const total = countResult?.count ?? 0
+
+  /*
+   * CRITICAL FIX: D1 Binding Error
+   * We must convert 'now' to an ISO string because D1 does not accept Date objects in bind commands.
+   * The schema.tasks.due_date is stored as a string (ISO), so string comparison works correctly.
+   */
+  const now = new Date().toISOString()
+  const aggregations = await db
     .select({
-      task: schema.tasks,
-      user: schema.users,
+      total_tasks: sql<number>`count(*)`,
+      pending: sql<number>`sum(case when ${schema.tasks.status} = 'pending' then 1 else 0 end)`,
+      in_progress: sql<number>`sum(case when ${schema.tasks.status} = 'in_progress' then 1 else 0 end)`,
+      completed: sql<number>`sum(case when ${schema.tasks.status} = 'completed' then 1 else 0 end)`,
+      overdue: sql<number>`sum(case when ${schema.tasks.due_date} is not null and ${schema.tasks.due_date} < ${now} and ${schema.tasks.status} != 'completed' then 1 else 0 end)`,
     })
     .from(schema.tasks)
-    .leftJoin(schema.users, eq(schema.tasks.assigned_to, schema.users.id))
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .get()
+
+  const data = await db
+    .select({
+      id: schema.tasks.id,
+      title: schema.tasks.title,
+      description: schema.tasks.description,
+      assigned_to: schema.tasks.assigned_to,
+      created_by: schema.tasks.created_by,
+      branch_id: schema.tasks.branch_id,
+      status: schema.tasks.status,
+      priority: schema.tasks.priority,
+      due_date: schema.tasks.due_date,
+      completed_at: schema.tasks.completed_at,
+      created_at: schema.tasks.created_at,
+      updated_at: schema.tasks.updated_at,
+      branch_name: sql<string>`(select name from branches where branches.id = ${schema.tasks.branch_id})`,
+      assigned_to_name: sql<string>`(select full_name from users where users.id = ${schema.tasks.assigned_to})`,
+      created_by_name: sql<string>`(select full_name from users where users.id = ${schema.tasks.created_by})`,
+    })
+    .from(schema.tasks)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(desc(schema.tasks.created_at))
     .limit(limit)
     .offset(offset)
     .all()
 
-  return rows.map((row) => ({
-    task: row.task,
-    assignedUser: row.user
-      ? { id: row.user.id, full_name: row.user.full_name, email: row.user.email }
-      : null,
-  }))
+  return {
+    data,
+    meta: {
+      page,
+      limit,
+      total,
+      pages: Math.ceil(total / limit),
+      filters: {
+        branch_id: filters.branch_id,
+        status: filters.status,
+        assigned_to: filters.assigned_to,
+        priority: filters.priority,
+      },
+    },
+    aggregations: {
+      total_tasks: Number(aggregations?.total_tasks ?? 0),
+      pending: Number(aggregations?.pending ?? 0),
+      in_progress: Number(aggregations?.in_progress ?? 0),
+      completed: Number(aggregations?.completed ?? 0),
+      overdue: Number(aggregations?.overdue ?? 0),
+    },
+  }
 }
 
 export async function get(_env: Env, taskId: string) {
@@ -107,14 +161,15 @@ export async function create(_env: Env, input: CreateTaskInput) {
       title: input.title,
       description: input.description,
       assigned_to: input.assigned_to,
-      assigned_by: input.assigned_by,
+      created_by: input.created_by,
       branch_id: input.branch_id,
       status: input.status ?? 'pending',
       priority: input.priority ?? 'medium',
-      due_date: input.due_date,
-      created_at: new Date(),
-      updated_at: new Date(),
-    })
+      // CRITICAL FIX: Convert Date to ISO string for D1
+      due_date: input.due_date.toISOString(),
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    } as any)
     .returning()
 
   return created
@@ -122,12 +177,21 @@ export async function create(_env: Env, input: CreateTaskInput) {
 
 export async function update(_env: Env, taskId: string, input: UpdateTaskInput) {
   const db = getDatabase()
+  const values: any = { ...input }
+
+  // Convert dates if present
+  if (values.due_date instanceof Date) {
+    values.due_date = values.due_date.toISOString()
+  }
+  if (values.completed_at instanceof Date) {
+    values.completed_at = values.completed_at.toISOString()
+  }
+
+  values.updated_at = new Date().toISOString()
+
   const [updated] = await db
     .update(schema.tasks)
-    .set({
-      ...input,
-      updated_at: new Date(),
-    })
+    .set(values)
     .where(eq(schema.tasks.id, taskId))
     .returning()
 

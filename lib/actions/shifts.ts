@@ -82,15 +82,15 @@ export async function getCashShifts(
     page?: number
     limit?: number
   } = {}
-): Promise<{ success: boolean; data?: CashShift[]; error?: string }> {
+): Promise<{ success: boolean; data?: CashShift[]; meta?: any; aggregations?: any; error?: string }> {
   try {
     const response = await api.post('/api/shifts', { filters })
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch cash shifts')
+      throw new Error(response.error?.message || 'Failed to fetch cash shifts')
     }
 
-    return { success: true, data: response.data }
+    return { success: true, data: response.data, meta: response.meta, aggregations: response.aggregations }
   } catch (error) {
     console.error('Error fetching cash shifts:', error)
     return {
@@ -110,7 +110,7 @@ export async function getShiftById(
     const response = await api.get(`/api/shifts/${shiftId}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch shift')
+      throw new Error(response.error?.message || 'Failed to fetch shift')
     }
 
     return { success: true, data: response.data }
@@ -133,7 +133,7 @@ export async function getActiveShift(
     const response = await api.get(`/api/shifts/active/${branchId}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch active shift')
+      throw new Error(response.error?.message || 'Failed to fetch active shift')
     }
 
     return { success: true, data: response.data }
@@ -151,7 +151,7 @@ export async function getActiveShift(
  */
 export async function getShifts(
   filters?: any
-): Promise<{ success: boolean; data?: CashShift[]; error?: string }> {
+): Promise<{ success: boolean; data?: CashShift[]; meta?: any; aggregations?: any; error?: string }> {
   return getCashShifts(filters || {})
 }
 
@@ -167,7 +167,7 @@ export async function openShift(
     const response = await api.post('/api/shifts/open', validatedData)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to open shift')
+      throw new Error(response.error?.message || 'Failed to open shift')
     }
 
     revalidatePath('/dashboard/shifts')
@@ -193,7 +193,7 @@ export async function closeShift(
     const response = await api.post(`/api/shifts/${shiftId}/close`, data)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to close shift')
+      throw new Error(response.error?.message || 'Failed to close shift')
     }
 
     revalidatePath('/dashboard/shifts')
@@ -223,7 +223,7 @@ export async function addShiftExpense(
     const response = await api.post(`/api/shifts/${shiftId}/expenses`, expense)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to add shift expense')
+      throw new Error(response.error?.message || 'Failed to add shift expense')
     }
 
     revalidatePath('/dashboard/shifts')
@@ -248,7 +248,7 @@ export async function deleteShiftExpense(
     const response = await api.delete(`/api/shifts/expenses/${expenseId}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to delete shift expense')
+      throw new Error(response.error?.message || 'Failed to delete shift expense')
     }
 
     revalidatePath('/dashboard/shifts')
@@ -275,7 +275,7 @@ export async function createCashShift(
     const response = await api.post('/api/shifts', validatedData)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to create cash shift')
+      throw new Error(response.error?.message || 'Failed to create cash shift')
     }
 
     revalidatePath('/dashboard/shifts')
@@ -301,7 +301,7 @@ export async function closeCashShift(
     const response = await api.post(`/api/shifts/${shiftId}/close`, data)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to close cash shift')
+      throw new Error(response.error?.message || 'Failed to close cash shift')
     }
 
     revalidatePath('/dashboard/shifts')

@@ -5,8 +5,11 @@
  * from client components, handling authentication, errors, and base URL.
  */
 
-const WORKER_API_URL = process.env.NEXT_PUBLIC_WORKER_API_URL || 'http://localhost:8787'
-const IS_DEV = process.env.NODE_ENV !== 'production'
+import type { ApiResponse } from '@/lib/types/api'
+
+import { API_BASE_URL, IS_DEV } from '@/lib/config/api'
+
+const WORKER_API_URL = API_BASE_URL
 
 export class ApiError extends Error {
   constructor(
@@ -45,14 +48,19 @@ async function parseJsonSafe(response: Response) {
 
 function logApiEvent(message: string, data: Record<string, unknown>) {
   if (!IS_DEV) return
+
+  const style = message.startsWith('GET') ? 'color: #0ea5e9' : 'color: #22c55e'
   // eslint-disable-next-line no-console
-  console.info(`[Worker API] ${message}`, data)
+  console.groupCollapsed(`%c[API] ${message}`, style)
+  console.log('Status:', data.status)
+  console.log('Body:', data.body)
+  console.groupEnd()
 }
 
 export async function apiRequest<T = any>(
   endpoint: string,
   options: RequestOptions = {}
-): Promise<T> {
+): Promise<ApiResponse<T>> {
   const url = `${WORKER_API_URL}${endpoint}`
   const token = await getAuthToken()
 
@@ -90,7 +98,16 @@ export async function apiRequest<T = any>(
     throw new ApiError('Invalid JSON response from API', response.status)
   }
 
-  return body as T
+  const typedBody = body as ApiResponse<T>
+  if (typedBody.success === false) {
+    throw new ApiError(
+      typedBody.error?.message || 'API request failed',
+      response.status,
+      typedBody.error?.code
+    )
+  }
+
+  return typedBody
 }
 
 // Convenience methods

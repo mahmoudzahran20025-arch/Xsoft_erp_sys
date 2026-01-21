@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -22,8 +22,13 @@ import {
 } from '@/components/ui/table'
 import { Search, Download, Filter } from 'lucide-react'
 import { format } from 'date-fns'
-import { getAuditLogs, exportAuditLogs } from '@/lib/actions/audit'
+import { exportAuditLogs } from '@/lib/actions/audit'
+import { useAuditLogs } from '@/lib/hooks/use-audit'
 import { toast } from 'sonner'
+
+// Constants for filter "All" values (Radix requires non-empty strings)
+const ALL_ENTITY_TYPES = '__all_types__'
+const ALL_ACTIONS = '__all_actions__'
 
 /**
  * Audit Log Viewer Component
@@ -36,52 +41,33 @@ import { toast } from 'sonner'
  * - Activity timeline visualization
  */
 export function AuditLogViewer() {
-  const [logs, setLogs] = useState<any[]>([])
-  const [loading, setLoading] = useState(true)
-  const [total, setTotal] = useState(0)
   const [page, setPage] = useState(0)
   const [filters, setFilters] = useState({
-    entityType: '',
-    action: '',
+    entityType: ALL_ENTITY_TYPES,
+    action: ALL_ACTIONS,
     searchTerm: '',
     dateFrom: '',
     dateTo: '',
   })
 
-  // Load audit logs
-  useEffect(() => {
-    loadLogs()
-  }, [page, filters])
-
-  async function loadLogs() {
-    try {
-      setLoading(true)
-      const result = await getAuditLogs(
-        {
-          entityType: filters.entityType || undefined,
-          action: filters.action || undefined,
-          searchTerm: filters.searchTerm || undefined,
-          dateFrom: filters.dateFrom ? new Date(filters.dateFrom) : undefined,
-          dateTo: filters.dateTo ? new Date(filters.dateTo) : undefined,
-        },
-        50,
-        page * 50
-      )
-      setLogs(result.logs)
-      setTotal(result.total)
-    } catch (error) {
-      console.error('Failed to load audit logs:', error)
-      toast.error('Failed to load audit logs')
-    } finally {
-      setLoading(false)
-    }
+  // Normalize filters for hook
+  const activeFilters = {
+    entityType: filters.entityType === ALL_ENTITY_TYPES ? undefined : filters.entityType,
+    action: filters.action === ALL_ACTIONS ? undefined : filters.action,
+    searchTerm: filters.searchTerm || undefined,
+    dateFrom: filters.dateFrom ? new Date(filters.dateFrom) : undefined,
+    dateTo: filters.dateTo ? new Date(filters.dateTo) : undefined,
   }
+
+  const { data: auditData, isLoading } = useAuditLogs(activeFilters, page, 50)
+  const logs = auditData?.logs || []
+  const total = auditData?.total || 0
 
   async function handleExport() {
     try {
       const csv = await exportAuditLogs({
-        entityType: filters.entityType || undefined,
-        action: filters.action || undefined,
+        entityType: filters.entityType === ALL_ENTITY_TYPES ? undefined : filters.entityType,
+        action: filters.action === ALL_ACTIONS ? undefined : filters.action,
         dateFrom: filters.dateFrom ? new Date(filters.dateFrom) : undefined,
         dateTo: filters.dateTo ? new Date(filters.dateTo) : undefined,
       })
@@ -159,7 +145,7 @@ export function AuditLogViewer() {
                 <SelectValue placeholder="Entity Type" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Types</SelectItem>
+                <SelectItem value={ALL_ENTITY_TYPES}>All Types</SelectItem>
                 <SelectItem value="product">Product</SelectItem>
                 <SelectItem value="document">Document</SelectItem>
                 <SelectItem value="sale">Sale</SelectItem>
@@ -182,7 +168,7 @@ export function AuditLogViewer() {
                 <SelectValue placeholder="Action" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">All Actions</SelectItem>
+                <SelectItem value={ALL_ACTIONS}>All Actions</SelectItem>
                 <SelectItem value="create">Create</SelectItem>
                 <SelectItem value="update">Update</SelectItem>
                 <SelectItem value="delete">Delete</SelectItem>
@@ -232,7 +218,7 @@ export function AuditLogViewer() {
           <CardTitle>Audit Logs ({total} total)</CardTitle>
         </CardHeader>
         <CardContent>
-          {loading ? (
+          {isLoading ? (
             <div className="text-center py-8 text-muted-foreground">
               Loading audit logs...
             </div>
@@ -261,9 +247,9 @@ export function AuditLogViewer() {
                         <TableCell className="whitespace-nowrap">
                           {log.created_at
                             ? format(
-                                new Date(log.created_at),
-                                'MMM dd, yyyy HH:mm:ss'
-                              )
+                              new Date(log.created_at),
+                              'MMM dd, yyyy HH:mm:ss'
+                            )
                             : 'N/A'}
                         </TableCell>
                         <TableCell>{log.user_name || 'Unknown'}</TableCell>

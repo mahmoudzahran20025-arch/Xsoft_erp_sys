@@ -1,12 +1,14 @@
-export default function Home() {
-  return (
-    <main className="flex min-h-screen flex-col items-center justify-center p-24">
-      <div className="text-center">
-        <h1 className="mb-4 text-4xl font-bold">
-          نظام إدارة المخزون والعمليات
-        </h1>
-        <p className="text-xl text-muted-foreground">Inventory ERP System</p>
-      </div>
-    </main>
-  )
+import { auth } from '@clerk/nextjs/server'
+import { redirect } from 'next/navigation'
+
+export default async function Home() {
+  const { userId } = await auth()
+
+  // If user is logged in, redirect to dashboard
+  // If not logged in, redirect to sign-in
+  if (userId) {
+    redirect('/dashboard')
+  } else {
+    redirect('/sign-in')
+  }
 }
