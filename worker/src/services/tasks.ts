@@ -88,6 +88,8 @@ export async function list(_env: Env, filters: TaskFilters = {}) {
       pending: sql<number>`sum(case when ${schema.tasks.status} = 'pending' then 1 else 0 end)`,
       in_progress: sql<number>`sum(case when ${schema.tasks.status} = 'in_progress' then 1 else 0 end)`,
       completed: sql<number>`sum(case when ${schema.tasks.status} = 'completed' then 1 else 0 end)`,
+      // OPERATIONAL DAY: A task due on '2024-01-22' is valid until '2024-01-23 07:00:00'.
+      // However, simplified logic: Due Date is usually set to End of Day.
       overdue: sql<number>`sum(case when ${schema.tasks.due_date} is not null and ${schema.tasks.due_date} < ${now} and ${schema.tasks.status} != 'completed' then 1 else 0 end)`,
     })
     .from(schema.tasks)
@@ -173,6 +175,20 @@ export async function create(_env: Env, input: CreateTaskInput) {
     .returning()
 
   return created
+}
+
+export interface BroadcastTaskInput extends Omit<CreateTaskInput, 'branch_id'> {
+  branch_ids: string[]
+}
+
+export async function broadcast(_env: Env, input: BroadcastTaskInput) {
+  const { getTasksRepository } = await import('../repositories/tasks.repository');
+  const repo = getTasksRepository();
+
+  return repo.broadcastTask({
+    ...input,
+    due_date: input.due_date.toISOString(),
+  });
 }
 
 export async function update(_env: Env, taskId: string, input: UpdateTaskInput) {

@@ -21,6 +21,7 @@ export interface Shift {
     status: 'open' | 'closed' | 'locked'
     opening_balance: number
     closing_balance?: number | null
+    operational_date: string
     created_at: string
     updated_at: string
 }

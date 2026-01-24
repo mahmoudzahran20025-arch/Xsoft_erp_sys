@@ -160,6 +160,7 @@ export const shifts = sqliteTable('shifts', {
   opening_balance: real('opening_balance').notNull(),
   closing_balance: real('closing_balance'),
   notes: text('notes'),
+  operational_date: text('operational_date'),
   created_at: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
   updated_at: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
 })
@@ -280,7 +281,7 @@ export const inventoryDailySnapshots = sqliteTable(
 export const documents = sqliteTable('documents', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   document_type: text('document_type', {
-    enum: ['transfer', 'return', 'waste', 'invoice', 'receipt', 'other'],
+    enum: ['transfer', 'return', 'waste', 'invoice', 'receipt', 'factory_request', 'warehouse_request', 'other'],
   }).notNull(),
   document_number: text('document_number').notNull().unique(),
   document_date: text('document_date').notNull(),
@@ -293,6 +294,9 @@ export const documents = sqliteTable('documents', {
   })
     .notNull()
     .default('draft'),
+  fulfillment_status: text('fulfillment_status', {
+    enum: ['pending', 'partial', 'fulfilled', 'disputed']
+  }).default('pending'),
   total_amount: real('total_amount').notNull().default(0),
   notes: text('notes'),
   created_by: text('created_by')
@@ -321,6 +325,9 @@ export const documentItems = sqliteTable('document_items', {
     .notNull()
     .references(() => products.id),
   quantity: real('quantity').notNull(),
+  requested_quantity: real('requested_quantity'), // Original ask
+  accepted_quantity: real('accepted_quantity'), // Factory's fulfilled amount
+  rejection_reason: text('rejection_reason'),
   unit_price: real('unit_price').notNull(),
   total_price: real('total_price').notNull(),
   notes: text('notes'),
@@ -351,6 +358,12 @@ export const attendance = sqliteTable(
       enum: ['present', 'absent', 'late', 'half_day'],
     }).notNull(),
     notes: text('notes'),
+    manager_notes: text('manager_notes'),
+    penalty_status: text('penalty_status', {
+      enum: ['none', 'warning', 'deduction']
+    }).default('none'),
+    penalty_amount: real('penalty_amount'),
+    reviewed_by: text('reviewed_by').references(() => users.id),
     created_by: text('created_by')
       .notNull()
       .references(() => users.id),
@@ -370,10 +383,69 @@ export const attendance = sqliteTable(
 )
 
 /**
+ * Attendance Requests (Exemptions) table
+ */
+export const attendanceRequests = sqliteTable('attendance_requests', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  user_id: text('user_id').notNull().references(() => users.id),
+  branch_id: text('branch_id').notNull().references(() => branches.id),
+  type: text('type', {
+    enum: ['late_entry', 'early_exit', 'leave', 'remote_work', 'other']
+  }).notNull(),
+  request_date: text('request_date').notNull(), // The effective operational date
+  reason: text('reason').notNull(),
+  status: text('status', {
+    enum: ['pending', 'approved', 'rejected']
+  }).notNull().default('pending'),
+  manager_notes: text('manager_notes'),
+  reviewed_by: text('reviewed_by').references(() => users.id),
+  created_at: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
+  updated_at: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
+}, (table) => ({
+  reqUserDateIdx: index('idx_att_req_user_date').on(table.user_id, table.request_date),
+}))
+
+/**
+ * Employee Schedules table - Weekly schedule templates
+ */
+export const employeeSchedules = sqliteTable(
+  'employee_schedules',
+  {
+    id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+    user_id: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    branch_id: text('branch_id')
+      .notNull()
+      .references(() => branches.id),
+    day_of_week: integer('day_of_week').notNull(), // 0-6 (Sunday-Saturday)
+    shift_type: text('shift_type', {
+      enum: ['morning', 'evening', 'between', 'off'],
+    }).notNull(),
+    start_time: text('start_time'), // HH:MM
+    end_time: text('end_time'), // HH:MM
+    is_off: integer('is_off', { mode: 'boolean' }).notNull().default(false),
+    created_at: text('created_at')
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+    updated_at: text('updated_at')
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+  },
+  (table) => ({
+    userDayIdx: index('idx_employee_schedules_user_day').on(
+      table.user_id,
+      table.day_of_week
+    ),
+  })
+)
+
+/**
  * Tasks table
  */
 export const tasks = sqliteTable('tasks', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  group_id: text('group_id'), // Link shared tasks across branches
   title: text('title').notNull(),
   description: text('description'),
   assigned_to: text('assigned_to').notNull().references(() => users.id),
@@ -618,6 +690,12 @@ export type NewTemplate = typeof templates.$inferInsert
 
 export type TemplateLine = typeof templateLines.$inferSelect
 export type NewTemplateLine = typeof templateLines.$inferInsert
+
+export type Document = typeof documents.$inferSelect
+export type NewDocument = typeof documents.$inferInsert
+
+export type DocumentItem = typeof documentItems.$inferSelect
+export type NewDocumentItem = typeof documentItems.$inferInsert
 
 /**
  * Payroll Runs table

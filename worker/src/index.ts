@@ -20,14 +20,21 @@ import { registerAuditRoutes } from './routes/audit';
 import { registerApprovalRoutes } from './routes/approval';
 import { registerShiftRoutes } from './routes/shifts';
 import { registerExpenseRoutes } from './routes/expenses';
-import { registerAttendanceRoutes } from './routes/attendance';
+// import { registerAttendanceRoutes } from './routes/attendance';
 import { registerPayrollRoutes } from './routes/payroll';
 import { registerTaskRoutes } from './routes/tasks';
 import { registerEmployeeTaskEntryRoutes } from './routes/employee-task-entries';
-import { registerUserRoutes } from './routes/users';
+import { registerUserRoutesV2 } from './routes/users-v2';
 import { registerSnapshotRoutes } from './routes/snapshots';
-import { registerNotificationRoutes } from './routes/notifications';
+import { registerNotificationRoutesV2 } from './routes/notifications-v2';
 import { registerDocumentRoutes } from './routes/documents';
+import { registerEmployeeAnalyticsRoutes } from './routes/employee-analytics-v2';
+import { registerSeedRoutes } from './routes/seed';
+import { registerMigrationRoutes } from './routes/migrate-schedules';
+import { registerAttendanceRoutesV2 } from './routes/attendance-v2';
+import { registerResetDatabaseRoutes } from './routes/reset-database';
+import { registerAttendanceRequestRoutes } from './routes/attendance-requests';
+import { registerDiagnosticsRoutes } from './routes/diagnostics';
 
 // Create router instance
 const router = new Router();
@@ -43,15 +50,21 @@ registerAuditRoutes(router);
 registerApprovalRoutes(router);
 registerShiftRoutes(router);
 registerExpenseRoutes(router);
-registerAttendanceRoutes(router);
+// registerAttendanceRoutes(router); // Replaced by V2
+registerAttendanceRoutesV2(router);
+registerAttendanceRequestRoutes(router); // NEW: Phase 2
 registerPayrollRoutes(router);
 registerTaskRoutes(router);
 registerEmployeeTaskEntryRoutes(router);
-registerUserRoutes(router);
+registerUserRoutesV2(router);
 registerSnapshotRoutes(router);
-registerSnapshotRoutes(router);
-registerNotificationRoutes(router);
+registerNotificationRoutesV2(router);
 registerDocumentRoutes(router);
+registerEmployeeAnalyticsRoutes(router);
+registerSeedRoutes(router);
+registerMigrationRoutes(router);
+registerResetDatabaseRoutes(router);
+registerDiagnosticsRoutes(router);
 
 // Health check endpoint (public, no auth required)
 router.get('/health', async (_request: Request, _env: Env) => {

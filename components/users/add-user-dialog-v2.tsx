@@ -58,11 +58,13 @@ type CreateUserFormValues = z.infer<typeof addUserFormSchema>
 // COMPONENT
 // ============================================================================
 
+const ACTIVE_BRANCH_FILTER = { status: 'active' } as const
+
 export function AddUserDialogV2() {
     const [open, setOpen] = useState(false)
 
     const createUser = useCreateUser()
-    const { data: branches = [], isLoading: branchesLoading } = useBranches({ status: 'active' })
+    const { data: branches = [], isLoading: branchesLoading } = useBranches(ACTIVE_BRANCH_FILTER)
 
     const form = useForm<CreateUserFormValues>({
         resolver: zodResolver(addUserFormSchema),

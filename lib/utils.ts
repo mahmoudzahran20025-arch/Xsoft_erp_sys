@@ -1,60 +1,44 @@
-import { type ClassValue, clsx } from 'clsx'
-import { twMerge } from 'tailwind-merge'
-import { format } from 'date-fns'
+
+import { type ClassValue, clsx } from "clsx"
+import { twMerge } from "tailwind-merge"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
 /**
- * Safely format a date value, handling:
- * - Invalid dates
- * - Timestamps in milliseconds vs seconds (D1 stores as integer seconds since epoch)
- * - Corrupted date strings
+ * Calculates the "Operational Date" for a given timestamp.
+ * 
+ * Rule: 
+ * - Business Day starts at 09:00 AM.
+ * - Business Day ends at 07:00 AM (next day).
+ * - Implication: Any time between 00:00 and 06:59 belongs to the PREVIOUS calendar day.
  */
-export function formatSafeDate(value: unknown, formatStr = 'MMM dd, yyyy', fallback = 'N/A'): string {
-  if (value === null || value === undefined || value === '') return fallback
-
-  try {
-    let date: Date | null = null
-
-    // If it's a number (D1 integer timestamp)
-    if (typeof value === 'number') {
-      // D1 stores timestamps as seconds since epoch (like Unix timestamps)
-      // If value is less than 10^10, it's in seconds, otherwise it's in milliseconds
-      if (value < 10_000_000_000) {
-        // It's in seconds, convert to milliseconds
-        date = new Date(value * 1000)
-      } else {
-        // It's already in milliseconds
-        date = new Date(value)
-      }
-    }
-    // If it's a string, try parsing
-    else if (typeof value === 'string') {
-      // Check if it's a numeric string
-      const numValue = Number(value)
-      if (!isNaN(numValue)) {
-        return formatSafeDate(numValue, formatStr, fallback)
-      }
-      date = new Date(value)
-    }
-    // If it's a Date object
-    else if (value instanceof Date) {
-      date = value
-    }
-
-    // Validate the date
-    if (date && !isNaN(date.getTime())) {
-      const year = date.getFullYear()
-      if (year > 1970 && year < 3000) {
-        return format(date, formatStr)
-      }
-    }
-
-    return fallback
-  } catch {
-    return fallback
+export function getOperationalDate(date: Date): string {
+  const operationalDate = new Date(date);
+  const hour = operationalDate.getHours();
+  if (hour < 7) {
+    operationalDate.setDate(operationalDate.getDate() - 1);
   }
+  return operationalDate.toISOString().split('T')[0];
 }
 
+/**
+ * Safely formats a date string or object
+ */
+export function formatSafeDate(date: string | Date | null | undefined): string {
+  if (!date) return '-';
+  try {
+    const d = new Date(date);
+    // Check if valid date
+    if (isNaN(d.getTime())) return '-';
+    // Format as "Jan 23, 2026"
+    return new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    }).format(d);
+  } catch (e) {
+    return '-';
+  }
+}

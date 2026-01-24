@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function POSPage() {
   return (
-    <RequirePermission permission="sales:write">
+    <RequirePermission permission="sales.create">
       <div className="h-[calc(100vh-4rem)]">
         <POSInterface />
       </div>

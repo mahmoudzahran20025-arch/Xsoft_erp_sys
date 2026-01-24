@@ -13,6 +13,32 @@ import * as auditService from '../services/audit';
 
 export function registerAuditRoutes(router: Router): void {
   /**
+   * POST /api/audit - Create audit log
+   */
+  router.post(
+    '/api/audit',
+    requirePermission('audit.read')(async (request: AuthenticatedRequest, env: Env) => {
+      try {
+        const body: any = await request.json();
+
+        await auditService.createLog(env, {
+          user_id: request.userId || 'system',
+          action: body.action,
+          entity_type: body.entity_type,
+          entity_id: body.entity_id,
+          changes: body.changes,
+          ip_address: request.headers.get('CF-Connecting-IP') || 'unknown'
+        });
+
+        return successResponse({ success: true });
+      } catch (error) {
+        console.error('Error creating audit log:', error);
+        return ErrorResponses.databaseError('Failed to create audit log');
+      }
+    })
+  );
+
+  /**
    * GET /api/audit/logs - List audit logs (admin only)
    */
   router.get(

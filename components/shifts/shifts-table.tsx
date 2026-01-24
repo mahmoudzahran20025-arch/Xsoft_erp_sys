@@ -52,6 +52,7 @@ export function ShiftsTable() {
                     <TableRow>
                         <TableHead>Employee</TableHead>
                         <TableHead>Branch</TableHead>
+                        <TableHead>Business Day</TableHead>
                         <TableHead>Start Time</TableHead>
                         <TableHead>End Time</TableHead>
                         <TableHead>Opening Balance</TableHead>
@@ -73,9 +74,14 @@ export function ShiftsTable() {
                                 <TableCell className="font-medium">{shift.opened_by_name || 'Unknown'}</TableCell>
                                 <TableCell>{shift.branch_name || 'Unknown Branch'}</TableCell>
                                 <TableCell>
+                                    <div className="font-medium text-sm">
+                                        {shift.operational_date ? formatSafeDate(shift.operational_date, 'MMM d, yyyy') : '-'}
+                                    </div>
+                                </TableCell>
+                                <TableCell>
                                     <div className="flex items-center gap-1 text-sm">
                                         <Clock className="h-3 w-3 text-muted-foreground" />
-                                        {formatSafeDate(shift.open_time, 'MMM d, h:mm a')}
+                                        {formatSafeDate(shift.open_time, 'h:mm a')}
                                     </div>
                                 </TableCell>
                                 <TableCell>

@@ -1,0 +1,5 @@
+{
+    "id": "test_001_dashboard_check",
+    "instruction": "Say 'System Online' to confirm dashboard logging is active.",
+    "model": "gemini-2.5-flash"
+}

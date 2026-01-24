@@ -7,6 +7,7 @@
 import { and, eq, gte, lte, desc, sum, ne } from 'drizzle-orm';
 import { getDatabase, schema } from '../db';
 import { Env } from '../types/env';
+import { getOperationalDate } from '../utils/date-utils';
 
 export interface InventorySnapshot {
   id: string;
@@ -123,12 +124,18 @@ export async function createMorningSnapshot(_env: Env, input: CreateSnapshotInpu
   const expectedClosing = await getCurrentBalance(input.product_id, input.branch_id);
   const { variance, variancePercentage } = calculateVariance(expectedClosing, input.morning_count);
 
+
+
   const id = crypto.randomUUID();
   const now = new Date();
 
+  // OPERATIONAL DAY LOGIC:
+  // If created at 2 AM (before 7 AM closing), it belongs to the previous business day.
+  const operationalDate = new Date(getOperationalDate(now));
+
   await db.insert(schema.inventoryDailySnapshots).values({
     id,
-    snapshot_date: now,
+    snapshot_date: operationalDate.toISOString(), // Convert Date to ISO string
     product_id: input.product_id,
     branch_id: input.branch_id,
     morning_count: input.morning_count,
@@ -141,8 +148,8 @@ export async function createMorningSnapshot(_env: Env, input: CreateSnapshotInpu
     notes: input.notes ?? null,
     status: 'draft',
     created_by: input.created_by,
-    created_at: now,
-    updated_at: now,
+    created_at: now.toISOString(),
+    updated_at: now.toISOString(),
   });
 
   const created = await db

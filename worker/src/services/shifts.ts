@@ -9,6 +9,8 @@ import { Env } from '../types/env';
 import { getDatabase, schema } from '../db';
 import { and, eq, gte, lte, desc, sql } from 'drizzle-orm';
 
+import { getOperationalDate } from '../utils/date-utils';
+
 export interface OpenShiftInput {
   branch_id: string;
   user_id: string;
@@ -36,11 +38,14 @@ export async function openShift(_env: Env, input: OpenShiftInput) {
   }
 
   const now = new Date(); // Drizzle with mode: 'timestamp' handles Date → integer conversion
+  const operationalDate = getOperationalDate(now);
+
   const [newShift] = await db.insert(schema.shifts).values({
     branch_id: input.branch_id,
     user_id: input.user_id,
     opening_balance: input.opening_balance,
     status: 'open',
+    operational_date: operationalDate,
     created_at: now,
     updated_at: now,
   } as any).returning();
@@ -206,6 +211,7 @@ export async function listShifts(_env: Env, filters: ShiftFilters = {}) {
       status: schema.shifts.status,
       opening_balance: schema.shifts.opening_balance,
       closing_balance: schema.shifts.closing_balance,
+      operational_date: schema.shifts.operational_date,
       notes: schema.shifts.notes,
       created_at: schema.shifts.created_at,
       updated_at: schema.shifts.updated_at,

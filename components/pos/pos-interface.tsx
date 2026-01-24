@@ -23,6 +23,7 @@ import { createSale } from '@/lib/actions/sales'
 import { getActiveShift } from '@/lib/actions/shifts'
 import { PaymentDialog } from './payment-dialog'
 import { ShiftDialog } from './shift-dialog'
+import { useCurrentUser } from '@/lib/hooks/use-auth'
 
 interface CartItem {
   product: Product

@@ -66,8 +66,12 @@ export async function createAuditLog(
       ...changes,
     })
 
+    const errMsg = typeof response.error === 'string'
+      ? response.error
+      : response.error?.message || 'Failed to create audit log'
+
     if (!response.success) {
-      throw new Error(response.error || 'Failed to create audit log')
+      throw new Error(errMsg)
     }
 
     return { success: true }
@@ -86,22 +90,33 @@ export async function createAuditLog(
  */
 export async function getAuditLogs(
   filters: AuditFilters = {}
-): Promise<{ success: boolean; data?: AuditLog[]; error?: string }> {
+): Promise<{ success: boolean; data?: AuditLog[]; meta?: any; error?: string }> {
   try {
     const { userId } = await auth()
     if (!userId) {
       return { success: false, error: 'Unauthorized' }
     }
 
-    const response = await api.post('/api/audit/logs', {
-      filters,
-    })
+    // Convert filters to query params
+    const params = new URLSearchParams()
+    if (filters.user_id) params.append('user_id', filters.user_id)
+    if (filters.action) params.append('action', filters.action)
+    if (filters.entity_type) params.append('entity_type', filters.entity_type)
+    if (filters.entity_id) params.append('entity_id', filters.entity_id)
+    if (filters.date_from) params.append('date_from', filters.date_from.toISOString())
+    if (filters.date_to) params.append('date_to', filters.date_to.toISOString())
+
+    const response = await api.get(`/api/audit/logs?${params.toString()}`)
+
+    const errMsg = typeof response.error === 'string'
+      ? response.error
+      : response.error?.message || 'Failed to fetch audit logs'
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch audit logs')
+      throw new Error(errMsg)
     }
 
-    return { success: true, data: response.data }
+    return { success: true, data: response.data, meta: response.meta }
   } catch (error) {
     console.error('Error fetching audit logs:', error)
     return {
@@ -126,8 +141,12 @@ export async function getAuditLogById(
 
     const response = await api.get(`/api/audit/logs/${logId}`)
 
+    const errMsg = typeof response.error === 'string'
+      ? response.error
+      : response.error?.message || 'Failed to fetch audit log'
+
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch audit log')
+      throw new Error(errMsg)
     }
 
     return { success: true, data: response.data }
@@ -157,8 +176,12 @@ export async function getAuditStats(
       filters,
     })
 
+    const errMsg = typeof response.error === 'string'
+      ? response.error
+      : response.error?.message || 'Failed to fetch audit statistics'
+
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch audit statistics')
+      throw new Error(errMsg)
     }
 
     return { success: true, data: response.data }

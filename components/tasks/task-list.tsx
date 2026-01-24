@@ -20,6 +20,8 @@ import {
   AlertCircle,
   PlayCircle,
   XCircle,
+  Coins,
+  Star,
 } from 'lucide-react'
 import type { Task } from '@/db/schema'
 import { isTaskOverdue } from '@/lib/utils/task-utils'
@@ -81,12 +83,13 @@ export function TaskList({
 
   const getPriorityBadge = (priority: Task['priority']) => {
     const variants: Record<Task['priority'], { variant: any; label: string }> =
-      {
-        low: { variant: 'secondary', label: 'Low' },
-        medium: { variant: 'default', label: 'Medium' },
-        high: { variant: 'destructive', label: 'High' },
-      }
-    const config = variants[priority]
+    {
+      low: { variant: 'secondary', label: 'Low' },
+      medium: { variant: 'default', label: 'Medium' },
+      high: { variant: 'destructive', label: 'High' },
+      urgent: { variant: 'destructive', label: 'Urgent' },
+    }
+    const config = variants[priority] || variants.medium
     return <Badge variant={config.variant}>{config.label}</Badge>
   }
 
@@ -111,6 +114,7 @@ export function TaskList({
             <TableHead>Assigned To</TableHead>
             <TableHead>Due Date</TableHead>
             <TableHead>Priority</TableHead>
+            <TableHead>Points</TableHead>
             <TableHead>Status</TableHead>
             <TableHead className="text-right">Actions</TableHead>
           </TableRow>
@@ -149,6 +153,24 @@ export function TaskList({
                   </div>
                 </TableCell>
                 <TableCell>{getPriorityBadge(task.priority)}</TableCell>
+                <TableCell>
+                  {/* Points Display - Gamification */}
+                  <div className="flex items-center gap-1">
+                    {task.status === 'completed' && task.actual_points_earned ? (
+                      // Completed: show earned points
+                      <Badge variant="default" className="bg-green-600 hover:bg-green-700 flex items-center gap-1">
+                        <Star className="h-3 w-3" />
+                        {task.actual_points_earned}
+                      </Badge>
+                    ) : (
+                      // Pending/In Progress: show potential points
+                      <Badge variant="outline" className="flex items-center gap-1 border-amber-500 text-amber-600">
+                        <Coins className="h-3 w-3" />
+                        {task.task_value ?? 70}
+                      </Badge>
+                    )}
+                  </div>
+                </TableCell>
                 <TableCell>{getStatusBadge(task.status)}</TableCell>
                 <TableCell className="text-right">
                   <div className="flex items-center justify-end gap-2">

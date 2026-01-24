@@ -20,6 +20,15 @@ export interface Task {
   completed_at?: string
   created_at: string
   updated_at: string
+  // Gamification fields - points system
+  task_type?: 'daily' | 'one_time' | 'recurring'
+  task_value?: number              // النقاط المتاحة للمهمة (الافتراضي 70)
+  actual_points_earned?: number    // النقاط المكتسبة فعلياً
+  completion_rate?: number         // نسبة الإنجاز (0-100%)
+  // UI helper fields (from joins)
+  assigned_to_name?: string
+  created_by_name?: string
+  branch_name?: string
 }
 
 /**
@@ -39,6 +48,7 @@ export interface CreateTaskData {
   branch_id: string
   priority?: 'low' | 'medium' | 'high' | 'urgent'
   due_date?: string
+  task_value?: number  // نقاط المهمة (الافتراضي 70)
 }
 
 export interface UpdateTaskData {

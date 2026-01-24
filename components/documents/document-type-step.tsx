@@ -3,7 +3,7 @@
 import * as React from 'react'
 import { Label } from '@/components/ui/label'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { ArrowLeftRight, RotateCcw, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, RotateCcw, Trash2, Factory } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface DocumentTypeStepProps {
@@ -31,6 +31,12 @@ export function DocumentTypeStep({ data, onChange, errors }: DocumentTypeStepPro
       label: 'Waste',
       description: 'Record damaged or expired products',
       icon: Trash2,
+    },
+    {
+      value: 'factory_request',
+      label: 'Factory Request',
+      description: 'Request stock from Central Factory',
+      icon: Factory,
     },
   ]
 

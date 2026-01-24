@@ -2,14 +2,15 @@
  * Documents Routes
  * 
  * HTTP endpoints for document operations (transfers, returns, waste, etc.)
+ * SQL-First Implementation
  */
 
 import { Router } from '../router';
 import { Env } from '../types/env';
 import { successResponse, createdResponse, ErrorResponses } from '../utils/response';
 import { AuthenticatedRequest, requirePermission, auditLog } from '../middleware';
-import { getDbInstance, schema } from '../db';
-import { eq, and, desc, sql } from 'drizzle-orm';
+import { initSQLExecutor } from '../db/sql/executor';
+import { getDocumentsRepository } from '../repositories/documents.repository';
 import { z } from 'zod';
 
 // Validation Schemas
@@ -39,76 +40,58 @@ const updateStatusSchema = z.object({
  */
 export function registerDocumentRoutes(router: Router): void {
     // List documents
-    router.get('/api/documents', requirePermission('documents.read')(async (request: AuthenticatedRequest, _env: Env) => {
+    router.get('/api/documents', requirePermission('documents.read')(async (request: AuthenticatedRequest, env: Env) => {
         try {
-            const db = getDbInstance();
+            initSQLExecutor(env.DB);
+            const repo = getDocumentsRepository();
             const url = new URL(request.url);
 
-            const branchId = url.searchParams.get('branch_id');
-            const type = url.searchParams.get('document_type');
-            const status = url.searchParams.get('status');
-            const limit = parseInt(url.searchParams.get('limit') || '50', 10);
-            const page = parseInt(url.searchParams.get('page') || '1', 10);
-            const offset = (page - 1) * limit;
+            const filters = {
+                branch_id: url.searchParams.get('branch_id') || undefined,
+                document_type: url.searchParams.get('document_type') || undefined,
+                status: url.searchParams.get('status') || undefined,
+                limit: parseInt(url.searchParams.get('limit') || '50', 10),
+                page: parseInt(url.searchParams.get('page') || '1', 10)
+            };
+            const offset = (filters.page - 1) * filters.limit;
 
-            const conditions = [];
-            if (branchId) conditions.push(eq(schema.documents.branch_id, branchId));
-            if (type) conditions.push(eq(schema.documents.document_type, type as any));
-            if (status) conditions.push(eq(schema.documents.status, status as any));
+            const { documents, total } = await repo.find({ ...filters, offset });
 
-            const data = await db.select()
-                .from(schema.documents)
-                .where(and(...conditions))
-                .limit(limit)
-                .offset(offset)
-                .orderBy(desc(schema.documents.created_at));
-
-            // Get count
-            const countResult = await db.select({ count: sql<number>`count(*)` })
-                .from(schema.documents)
-                .where(and(...conditions));
-
-            return successResponse(data, {
-                page,
-                limit,
-                total: countResult[0]?.count || 0
+            return successResponse(documents, {
+                page: filters.page,
+                limit: filters.limit,
+                total
             });
         } catch (error) {
             console.error('Error listing documents:', error);
-            return ErrorResponses.databaseError('Failed to list documents');
+            return ErrorResponses.internalError('Failed to list documents');
         }
     }));
 
     // Get document by ID
-    router.get('/api/documents/:id', requirePermission('documents.read')(async (_request: AuthenticatedRequest, _env: Env, params?: Record<string, string>) => {
+    router.get('/api/documents/:id', requirePermission('documents.read')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
         try {
-            const db = getDbInstance();
+            initSQLExecutor(env.DB);
+            const repo = getDocumentsRepository();
             const id = params?.id;
             if (!id) return ErrorResponses.badRequest('Missing document ID');
 
-            const document = await db.select()
-                .from(schema.documents)
-                .where(eq(schema.documents.id, id))
-                .get();
-
+            const document = await repo.getById(id);
             if (!document) return ErrorResponses.notFound('Document');
 
-            const items = await db.select()
-                .from(schema.documentItems)
-                .where(eq(schema.documentItems.document_id, id));
-
-            return successResponse({ ...document, items });
+            return successResponse(document);
         } catch (error) {
             console.error('Error getting document:', error);
-            return ErrorResponses.databaseError('Failed to get document');
+            return ErrorResponses.internalError('Failed to get document');
         }
     }));
 
     // Create document
     router.post('/api/documents', requirePermission('documents.write')(
-        auditLog('document', 'create')(async (request: AuthenticatedRequest, _env: Env) => {
+        auditLog('document', 'create')(async (request: AuthenticatedRequest, env: Env) => {
             try {
-                const db = getDbInstance();
+                initSQLExecutor(env.DB);
+                const repo = getDocumentsRepository();
                 const body = await request.json();
 
                 const validation = createDocumentSchema.safeParse(body);
@@ -118,113 +101,99 @@ export function registerDocumentRoutes(router: Router): void {
 
                 const data = validation.data;
                 const totalAmount = data.items.reduce((sum, item) => sum + (item.quantity * item.unit_price), 0);
-                const docNumber = `DOC-${Date.now()}`;
+                const docNumber = `DOC-${Date.now()}`; // Simplified numbering
                 const userId = request.dbUserId;
-                const documentId = crypto.randomUUID(); // Explicit ID for batching
+                const documentId = crypto.randomUUID();
 
                 if (!userId) {
-                    return ErrorResponses.badRequest('User profile not found. Please contact support.');
+                    return ErrorResponses.badRequest('User profile not found');
                 }
 
-                // Prepare batch statements
-                const statements = [];
+                const now = new Date().toISOString();
 
-                // 1. Insert Document
-                statements.push(
-                    db.insert(schema.documents).values({
-                        id: documentId,
-                        document_number: docNumber,
-                        document_type: data.document_type as any,
-                        document_date: data.document_date.toISOString(),
-                        branch_id: data.branch_id,
-                        destination_branch_id: data.destination_branch_id,
-                        notes: data.notes,
-                        total_amount: totalAmount,
-                        status: 'draft',
-                        created_by: userId,
-                    }).returning()
-                );
+                // Prepare Data
+                const newDoc = {
+                    id: documentId,
+                    document_number: docNumber,
+                    document_type: data.document_type,
+                    document_date: data.document_date.toISOString(),
+                    branch_id: data.branch_id,
+                    destination_branch_id: data.destination_branch_id || null,
+                    notes: data.notes || null,
+                    total_amount: totalAmount,
+                    status: 'draft' as const,
+                    created_by: userId,
+                    created_at: now,
+                    updated_at: now,
+                    approved_by: null,
+                    approved_at: null,
+                    posted_at: null
+                };
 
-                // 2. Insert Items
-                if (data.items.length > 0) {
-                    statements.push(
-                        db.insert(schema.documentItems).values(
-                            data.items.map(item => ({
-                                id: crypto.randomUUID(), // Explicit ID for items too
-                                document_id: documentId,
-                                product_id: item.product_id,
-                                quantity: item.quantity,
-                                unit_price: item.unit_price,
-                                total_price: item.quantity * item.unit_price,
-                                notes: item.notes,
-                            }))
-                        )
-                    );
-                }
+                const newItems = data.items.map(item => ({
+                    id: crypto.randomUUID(),
+                    document_id: documentId,
+                    product_id: item.product_id,
+                    quantity: item.quantity,
+                    unit_price: item.unit_price,
+                    total_price: item.quantity * item.unit_price,
+                    notes: item.notes || null
+                }));
 
-                // Execute Batch
-                // Cast to any to avoid complex Drizzle tuple type issues with dynamic arrays
-                const results = await db.batch(statements as any);
-                const createdDoc = results[0].results[0];
+                const createdDoc = await repo.create(newDoc, newItems);
 
                 return createdResponse(createdDoc);
             } catch (error) {
                 console.error('Error creating document:', error);
-                return ErrorResponses.databaseError('Failed to create document');
+                return ErrorResponses.internalError('Failed to create document');
             }
         })
     ));
 
     // Update status
     router.put('/api/documents/:id/status', requirePermission('documents.write')(
-        auditLog('document', 'update')(async (request: AuthenticatedRequest, _env: Env, params?: Record<string, string>) => {
+        auditLog('document', 'update')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
             try {
-                const db = getDbInstance();
+                initSQLExecutor(env.DB);
+                const repo = getDocumentsRepository();
                 const id = params?.id;
                 const body = await request.json();
+                const userId = request.dbUserId;
 
                 const validation = updateStatusSchema.safeParse(body);
                 if (!validation.success) return ErrorResponses.badRequest('Invalid status');
 
-                const result = await db.update(schema.documents)
-                    .set({ status: validation.data.status as any })
-                    .where(eq(schema.documents.id, id!))
-                    .returning()
-                    .get();
+                const success = await repo.updateStatus(id!, validation.data.status, userId, new Date().toISOString());
 
-                if (!result) return ErrorResponses.notFound('Document');
+                if (!success) return ErrorResponses.notFound('Document or update failed');
 
-                return successResponse(result);
+                return successResponse({ success: true, status: validation.data.status });
             } catch (error) {
                 console.error('Error updating document status:', error);
-                return ErrorResponses.databaseError('Failed to update status');
+                return ErrorResponses.internalError('Failed to update status');
             }
         })
     ));
 
     // Delete document
     router.delete('/api/documents/:id', requirePermission('documents.delete')(
-        auditLog('document', 'delete')(async (_request: AuthenticatedRequest, _env: Env, params?: Record<string, string>) => {
+        auditLog('document', 'delete')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
             try {
-                const db = getDbInstance();
+                initSQLExecutor(env.DB);
+                const repo = getDocumentsRepository();
                 const id = params?.id;
                 if (!id) return ErrorResponses.badRequest('Missing ID');
 
-                // Check status - only draft can be deleted
-                const doc = await db.select().from(schema.documents).where(eq(schema.documents.id, id)).get();
+                const doc = await repo.getById(id);
                 if (!doc) return ErrorResponses.notFound('Document');
                 if (doc.status !== 'draft') return ErrorResponses.badRequest('Only draft documents can be deleted');
 
-                // Delete items first
-                await db.delete(schema.documentItems).where(eq(schema.documentItems.document_id, id));
+                const success = await repo.delete(id);
 
-                // Delete document
-                await db.delete(schema.documents).where(eq(schema.documents.id, id));
-
-                return successResponse({ success: true });
+                return successResponse({ success });
             } catch (error) {
                 console.error('Error deleting document:', error);
-                return ErrorResponses.databaseError('Failed to delete document');
+                return ErrorResponses.internalError('Failed to delete document');
             }
         })
     ));

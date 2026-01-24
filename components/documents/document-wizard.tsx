@@ -12,7 +12,7 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 
 const documentTypeSchema = z.object({
-  document_type: z.enum(['transfer', 'return', 'waste']),
+  document_type: z.enum(['transfer', 'return', 'waste', 'factory_request']),
 })
 
 const documentDetailsSchema = z.object({
@@ -70,13 +70,21 @@ export function DocumentWizard({ onCancel }: DocumentWizardProps) {
 
   const handleComplete = async (data: any) => {
     try {
+      // For Factory Requests, map quantity to requested_quantity
+      const items = data.document_type === 'factory_request'
+        ? data.items.map((item: any) => ({
+          ...item,
+          requested_quantity: item.quantity
+        }))
+        : data.items;
+
       const result = await createDocument({
         document_type: data.document_type,
         document_date: data.document_date,
         branch_id: data.branch_id,
         destination_branch_id: data.destination_branch_id,
         notes: data.notes,
-        items: data.items,
+        items: items,
       })
 
       if (result.success) {

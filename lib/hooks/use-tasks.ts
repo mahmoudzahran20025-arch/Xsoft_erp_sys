@@ -53,6 +53,7 @@ export interface TaskFilters {
     assigned_to?: string
     status?: 'pending' | 'in_progress' | 'completed' | 'cancelled'
     priority?: 'low' | 'medium' | 'high' | 'urgent'
+    branch_id?: string
     search?: string
 }
 
@@ -69,6 +70,7 @@ export function useTasks(filters?: TaskFilters) {
             if (filters?.assigned_to) params.set('assigned_to', filters.assigned_to)
             if (filters?.status && (filters.status as string) !== 'all') params.set('status', filters.status)
             if (filters?.priority && (filters.priority as string) !== 'all') params.set('priority', filters.priority)
+            if (filters?.branch_id) params.set('branch_id', filters.branch_id)
             if (filters?.search) params.set('search', filters.search)
 
             const query = params.toString()

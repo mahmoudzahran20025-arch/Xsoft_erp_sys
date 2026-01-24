@@ -90,7 +90,12 @@ export function CheckInOutCard({
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium">Check-in Time:</span>
               <span className="text-sm">
-                {format(todayAttendance.check_in_time, 'h:mm a')}
+                {(() => {
+                  try {
+                    const d = new Date(todayAttendance.check_in_time);
+                    return isNaN(d.getTime()) ? '--:--' : format(d, 'h:mm a');
+                  } catch { return '--:--'; }
+                })()}
               </span>
             </div>
             {todayAttendance.check_out_time && (
@@ -98,7 +103,12 @@ export function CheckInOutCard({
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium">Check-out Time:</span>
                   <span className="text-sm">
-                    {format(todayAttendance.check_out_time, 'h:mm a')}
+                    {(() => {
+                      try {
+                        const d = new Date(todayAttendance.check_out_time);
+                        return isNaN(d.getTime()) ? '--:--' : format(d, 'h:mm a');
+                      } catch { return '--:--'; }
+                    })()}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
@@ -112,17 +122,16 @@ export function CheckInOutCard({
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium">Status:</span>
               <span
-                className={`text-sm font-semibold ${
-                  todayAttendance.status === 'present'
-                    ? 'text-green-600'
-                    : todayAttendance.status === 'late'
+                className={`text-sm font-semibold ${todayAttendance.status === 'present'
+                  ? 'text-green-600'
+                  : todayAttendance.status === 'late'
                     ? 'text-yellow-600'
                     : todayAttendance.status === 'half_day'
-                    ? 'text-orange-600'
-                    : 'text-red-600'
-                }`}
+                      ? 'text-orange-600'
+                      : 'text-red-600'
+                  }`}
               >
-                {todayAttendance.status.toUpperCase()}
+                {todayAttendance.status?.toUpperCase() || 'UNKNOWN'}
               </span>
             </div>
           </div>

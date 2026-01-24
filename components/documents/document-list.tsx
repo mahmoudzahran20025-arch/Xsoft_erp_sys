@@ -35,6 +35,7 @@ export function DocumentList({ documents, onDelete }: DocumentListProps) {
       waste: 'Waste',
       invoice: 'Invoice',
       receipt: 'Receipt',
+      factory_request: 'Factory Request',
     }
     return labels[type] || type
   }

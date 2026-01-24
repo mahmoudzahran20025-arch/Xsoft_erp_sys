@@ -7,6 +7,7 @@
 import { eq, and, gte, lte, sum, count, sql, desc } from 'drizzle-orm';
 import { getDatabase, schema } from '../db';
 import { Env } from '../types/env';
+import { getOperationalDate } from '../utils/date-utils';
 
 /**
  * Sales report data
@@ -120,22 +121,22 @@ export async function getSalesReport(
   } = {}
 ): Promise<SalesReport> {
   const db = getDatabase();
-  
+
   // Build where conditions
   const conditions = [];
-  
+
   if (options.start_date) {
     conditions.push(gte(schema.sales.sale_date, options.start_date));
   }
-  
+
   if (options.end_date) {
     conditions.push(lte(schema.sales.sale_date, options.end_date));
   }
-  
+
   if (options.branch_id) {
     conditions.push(eq(schema.sales.branch_id, options.branch_id));
   }
-  
+
   // Get overall totals
   const totalsResult = await db
     .select({
@@ -147,13 +148,13 @@ export async function getSalesReport(
     .from(schema.sales)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .get();
-  
+
   const total_sales = Number(totalsResult?.total_sales ?? 0);
   const total_transactions = Number(totalsResult?.total_transactions ?? 0);
   const cash_sales = Number(totalsResult?.cash_sales ?? 0);
   const card_sales = Number(totalsResult?.card_sales ?? 0);
   const average_transaction = total_transactions > 0 ? total_sales / total_transactions : 0;
-  
+
   // Get sales by branch
   const salesByBranchQuery = db
     .select({
@@ -165,11 +166,11 @@ export async function getSalesReport(
     .from(schema.sales)
     .leftJoin(schema.branches, eq(schema.sales.branch_id, schema.branches.id))
     .groupBy(schema.sales.branch_id, schema.branches.name);
-  
+
   if (conditions.length > 0) {
     salesByBranchQuery.where(and(...conditions));
   }
-  
+
   const salesByBranchRaw = await salesByBranchQuery.all();
   const sales_by_branch = salesByBranchRaw.map((row) => ({
     branch_id: row.branch_id,
@@ -177,7 +178,7 @@ export async function getSalesReport(
     total_sales: Number(row.total_sales ?? 0),
     transaction_count: Number(row.transaction_count ?? 0),
   }));
-  
+
   // Get sales by product
   const salesByProductQuery = db
     .select({
@@ -190,11 +191,11 @@ export async function getSalesReport(
     .leftJoin(schema.sales, eq(schema.saleItems.sale_id, schema.sales.id))
     .leftJoin(schema.products, eq(schema.saleItems.product_id, schema.products.id))
     .groupBy(schema.saleItems.product_id, schema.products.name);
-  
+
   if (conditions.length > 0) {
     salesByProductQuery.where(and(...conditions));
   }
-  
+
   const salesByProductRaw = await salesByProductQuery.all();
   const sales_by_product = salesByProductRaw.map((row) => ({
     product_id: row.product_id,
@@ -202,7 +203,7 @@ export async function getSalesReport(
     quantity_sold: Number(row.quantity_sold ?? 0),
     total_revenue: Number(row.total_revenue ?? 0),
   }));
-  
+
   // Get sales by day
   const salesByDayQuery = db
     .select({
@@ -212,18 +213,18 @@ export async function getSalesReport(
     })
     .from(schema.sales)
     .groupBy(sql`date(${schema.sales.sale_date})`);
-  
+
   if (conditions.length > 0) {
     salesByDayQuery.where(and(...conditions));
   }
-  
+
   const salesByDayRaw = await salesByDayQuery.all();
   const sales_by_day = salesByDayRaw.map((row) => ({
     date: row.date,
     total_sales: Number(row.total_sales ?? 0),
     transaction_count: Number(row.transaction_count ?? 0),
   }));
-  
+
   return {
     total_sales,
     total_transactions,
@@ -246,7 +247,7 @@ export async function getInventoryReport(
   } = {}
 ): Promise<InventoryReport> {
   const db = getDatabase();
-  
+
   // Get total products
   const totalProductsResult = await db
     .select({
@@ -255,15 +256,15 @@ export async function getInventoryReport(
     .from(schema.products)
     .where(eq(schema.products.active, true))
     .get();
-  
+
   const total_products = Number(totalProductsResult?.count ?? 0);
-  
+
   // Get inventory balances by product and branch
   const movementConditions = [];
   if (options.branch_id) {
     movementConditions.push(eq(schema.inventoryMovements.branch_id, options.branch_id));
   }
-  
+
   const inventoryBalances = await db
     .select({
       product_id: schema.inventoryMovements.product_id,
@@ -274,7 +275,7 @@ export async function getInventoryReport(
     .where(movementConditions.length > 0 ? and(...movementConditions) : undefined)
     .groupBy(schema.inventoryMovements.product_id, schema.inventoryMovements.branch_id)
     .all();
-  
+
   // Get product details
   const products = await db
     .select({
@@ -287,36 +288,36 @@ export async function getInventoryReport(
     .from(schema.products)
     .where(eq(schema.products.active, true))
     .all();
-  
+
   const productMap = new Map(products.map((p) => [p.id, p]));
-  
+
   // Calculate low stock and out of stock
   let low_stock_items = 0;
   let out_of_stock_items = 0;
   let total_inventory_value = 0;
-  
+
   for (const balance of inventoryBalances) {
     const product = productMap.get(balance.product_id);
     if (!product) continue;
-    
+
     const qty = Number(balance.balance ?? 0);
     const reorder = Number(product.reorder_point ?? 0);
-    
+
     if (qty === 0) {
       out_of_stock_items++;
     } else if (qty < reorder) {
       low_stock_items++;
     }
-    
+
     total_inventory_value += qty * Number(product.cost_price);
   }
-  
+
   // Get inventory by branch
   const branchConditions = [];
   if (options.branch_id) {
     branchConditions.push(eq(schema.inventoryMovements.branch_id, options.branch_id));
   }
-  
+
   const inventoryByBranchRaw = await db
     .select({
       branch_id: schema.inventoryMovements.branch_id,
@@ -329,7 +330,7 @@ export async function getInventoryReport(
     .where(branchConditions.length > 0 ? and(...branchConditions) : undefined)
     .groupBy(schema.inventoryMovements.branch_id, schema.branches.name, schema.inventoryMovements.product_id)
     .all();
-  
+
   // Aggregate by branch
   const branchMap = new Map<string, {
     branch_id: string;
@@ -338,16 +339,16 @@ export async function getInventoryReport(
     total_value: number;
     low_stock_count: number;
   }>();
-  
+
   for (const row of inventoryByBranchRaw) {
     const product = productMap.get(row.product_id);
     if (!product) continue;
-    
+
     const qty = Number(row.balance ?? 0);
     const value = qty * Number(product.cost_price);
     const reorder = Number(product.reorder_point ?? 0);
     const isLowStock = qty > 0 && qty < reorder;
-    
+
     if (!branchMap.has(row.branch_id)) {
       branchMap.set(row.branch_id, {
         branch_id: row.branch_id,
@@ -357,7 +358,7 @@ export async function getInventoryReport(
         low_stock_count: 0,
       });
     }
-    
+
     const branchData = branchMap.get(row.branch_id)!;
     branchData.product_count++;
     branchData.total_value += value;
@@ -365,9 +366,9 @@ export async function getInventoryReport(
       branchData.low_stock_count++;
     }
   }
-  
+
   const inventory_by_branch = Array.from(branchMap.values());
-  
+
   // Get inventory by category
   const inventoryByCategoryRaw = await db
     .select({
@@ -380,17 +381,17 @@ export async function getInventoryReport(
     .leftJoin(schema.categories, eq(schema.products.category_id, schema.categories.id))
     .where(eq(schema.products.active, true))
     .all();
-  
+
   const categoryMap = new Map<string, {
     category_id: string | null;
     category_name: string | null;
     product_count: number;
     total_value: number;
   }>();
-  
+
   for (const row of inventoryByCategoryRaw) {
     const categoryKey = row.category_id || 'uncategorized';
-    
+
     if (!categoryMap.has(categoryKey)) {
       categoryMap.set(categoryKey, {
         category_id: row.category_id,
@@ -399,18 +400,18 @@ export async function getInventoryReport(
         total_value: 0,
       });
     }
-    
+
     const categoryData = categoryMap.get(categoryKey)!;
     categoryData.product_count++;
-    
+
     // Calculate total value for this product across all branches
     const productBalances = inventoryBalances.filter((b) => b.product_id === row.product_id);
     const totalQty = productBalances.reduce((sum, b) => sum + Number(b.balance ?? 0), 0);
     categoryData.total_value += totalQty * Number(row.cost_price);
   }
-  
+
   const inventory_by_category = Array.from(categoryMap.values());
-  
+
   // Get top moving products
   const topMovingProductsRaw = await db
     .select({
@@ -425,14 +426,14 @@ export async function getInventoryReport(
     .orderBy(desc(count()))
     .limit(10)
     .all();
-  
+
   const top_moving_products = topMovingProductsRaw.map((row) => ({
     product_id: row.product_id,
     product_name: row.product_name || 'Unknown',
     total_movements: Number(row.total_movements ?? 0),
     net_quantity: Number(row.net_quantity ?? 0),
   }));
-  
+
   return {
     total_products,
     low_stock_items,
@@ -519,22 +520,32 @@ export async function getDashboardMetrics(
   } = {}
 ): Promise<DashboardMetrics> {
   const db = getDatabase();
-  
-  // Get today's date range
+
+
+
+  // Get today's date range (Operational Day)
   const today = new Date();
-  const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const endOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-  
+  const operationalDateStr = getOperationalDate(today);
+
+  // Operational day starts at 9:00 AM of the operational date
+  const startOfDay = new Date(operationalDateStr);
+  startOfDay.setHours(9, 0, 0, 0);
+
+  // Operational day ends at 7:00 AM of the NEXT day
+  const endOfDay = new Date(startOfDay);
+  endOfDay.setDate(endOfDay.getDate() + 1);
+  endOfDay.setHours(7, 0, 0, 0);
+
   // Build conditions for today's sales
   const todayConditions = [
     gte(schema.sales.sale_date, startOfDay),
     lte(schema.sales.sale_date, endOfDay),
   ];
-  
+
   if (options.branch_id) {
     todayConditions.push(eq(schema.sales.branch_id, options.branch_id));
   }
-  
+
   // Get today's sales totals
   const todaySalesResult = await db
     .select({
@@ -544,16 +555,16 @@ export async function getDashboardMetrics(
     .from(schema.sales)
     .where(and(...todayConditions))
     .get();
-  
+
   const today_sales = Number(todaySalesResult?.total_sales ?? 0);
   const today_transactions = Number(todaySalesResult?.total_transactions ?? 0);
-  
+
   // Get active shifts count
   const activeShiftsConditions = [eq(schema.shifts.status, 'open')];
   if (options.branch_id) {
     activeShiftsConditions.push(eq(schema.shifts.branch_id, options.branch_id));
   }
-  
+
   const activeShiftsResult = await db
     .select({
       count: count(),
@@ -561,9 +572,9 @@ export async function getDashboardMetrics(
     .from(schema.shifts)
     .where(and(...activeShiftsConditions))
     .get();
-  
+
   const active_shifts = Number(activeShiftsResult?.count ?? 0);
-  
+
   // Get low stock alerts
   const inventoryBalances = await db
     .select({
@@ -575,7 +586,7 @@ export async function getDashboardMetrics(
     .where(options.branch_id ? eq(schema.inventoryMovements.branch_id, options.branch_id) : undefined)
     .groupBy(schema.inventoryMovements.product_id, schema.inventoryMovements.branch_id)
     .all();
-  
+
   const products = await db
     .select({
       id: schema.products.id,
@@ -584,28 +595,28 @@ export async function getDashboardMetrics(
     .from(schema.products)
     .where(eq(schema.products.active, true))
     .all();
-  
+
   const productMap = new Map(products.map((p) => [p.id, p]));
-  
+
   let low_stock_alerts = 0;
   for (const balance of inventoryBalances) {
     const product = productMap.get(balance.product_id);
     if (!product) continue;
-    
+
     const qty = Number(balance.balance ?? 0);
     const reorder = Number(product.reorder_point ?? 0);
-    
+
     if (qty > 0 && qty < reorder) {
       low_stock_alerts++;
     }
   }
-  
+
   // Get pending approvals (documents in pending status)
   const pendingApprovalsConditions = [eq(schema.documents.status, 'pending')];
   if (options.branch_id) {
     pendingApprovalsConditions.push(eq(schema.documents.branch_id, options.branch_id));
   }
-  
+
   const pendingApprovalsResult = await db
     .select({
       count: count(),
@@ -613,9 +624,9 @@ export async function getDashboardMetrics(
     .from(schema.documents)
     .where(and(...pendingApprovalsConditions))
     .get();
-  
+
   const pending_approvals = Number(pendingApprovalsResult?.count ?? 0);
-  
+
   // Get recent sales
   const recentSalesQuery = db
     .select({
@@ -631,11 +642,11 @@ export async function getDashboardMetrics(
     .leftJoin(schema.users, eq(schema.sales.cashier_id, schema.users.id))
     .orderBy(desc(schema.sales.sale_date))
     .limit(5);
-  
+
   if (options.branch_id) {
     recentSalesQuery.where(eq(schema.sales.branch_id, options.branch_id));
   }
-  
+
   const recentSalesRaw = await recentSalesQuery.all();
   const recent_sales = recentSalesRaw.map((row) => ({
     id: row.id,
@@ -645,7 +656,7 @@ export async function getDashboardMetrics(
     branch_name: row.branch_name || 'Unknown',
     cashier_name: row.cashier_name || 'Unknown',
   }));
-  
+
   // Get top products today
   const topProductsTodayQuery = db
     .select({
@@ -661,7 +672,7 @@ export async function getDashboardMetrics(
     .groupBy(schema.saleItems.product_id, schema.products.name)
     .orderBy(desc(sum(schema.saleItems.quantity)))
     .limit(5);
-  
+
   const topProductsTodayRaw = await topProductsTodayQuery.all();
   const top_products_today = topProductsTodayRaw.map((row) => ({
     product_id: row.product_id,
@@ -669,7 +680,7 @@ export async function getDashboardMetrics(
     quantity_sold: Number(row.quantity_sold ?? 0),
     revenue: Number(row.revenue ?? 0),
   }));
-  
+
   return {
     today_sales,
     today_transactions,

@@ -27,16 +27,20 @@ function TasksSkeleton() {
 export default function TasksPage() {
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Tasks</h1>
-        <p className="text-muted-foreground">
-          Manage and track operational tasks
-        </p>
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Tasks</h1>
+          <p className="text-muted-foreground">
+            Manage operational tasks, track progress, and earn points.
+          </p>
+        </div>
       </div>
 
-      <Suspense fallback={<TasksSkeleton />}>
-        <TasksView />
-      </Suspense>
+      <div className="bg-muted/30 p-1 rounded-xl">
+        <Suspense fallback={<TasksSkeleton />}>
+          <TasksView />
+        </Suspense>
+      </div>
     </div>
   )
 }

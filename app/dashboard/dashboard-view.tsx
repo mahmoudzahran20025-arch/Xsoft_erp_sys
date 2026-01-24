@@ -3,10 +3,12 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { KPICard } from '@/components/ui/kpi-card'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
+import { Progress } from '@/components/ui/progress'
 import {
   Package,
   TrendingDown,
@@ -18,12 +20,18 @@ import {
   ShoppingCart,
   DollarSign,
   AlertTriangle,
+  Trophy,
+  Clock,
+  UserCheck,
+  UserX,
 } from 'lucide-react'
 import { getReportSummary } from '@/lib/actions/reports'
 import { getAuditLogs } from '@/lib/actions/audit'
 import { getTasks } from '@/lib/actions/tasks'
+import { useDashboardAnalytics } from '@/lib/hooks/use-dashboard-analytics'
 import { format, formatDistanceToNow } from 'date-fns'
 import { toast } from 'sonner'
+import { ActionCenterWidget } from '@/components/governance/action-center-widget'
 
 interface DashboardKPIs {
   total_inventory_value: number
@@ -50,6 +58,9 @@ export function DashboardView() {
   const [activities, setActivities] = useState<ActivityItem[]>([])
   const [pendingTasks, setPendingTasks] = useState(0)
   const [loading, setLoading] = useState(true)
+
+  // Analytics data from existing APIs
+  const { leaderboard, leaderboardLoading, attendance, attendanceLoading } = useDashboardAnalytics()
 
   useEffect(() => {
     loadDashboardData()
@@ -179,8 +190,8 @@ export function DashboardView() {
               (kpis?.average_variance_percentage || 0) > 5
                 ? 'down'
                 : (kpis?.average_variance_percentage || 0) > 2
-                ? 'neutral'
-                : 'up'
+                  ? 'neutral'
+                  : 'up'
             }
             loading={loading}
             onClick={() => router.push('/dashboard/inventory/variance-report')}
@@ -188,8 +199,8 @@ export function DashboardView() {
               (kpis?.average_variance_percentage || 0) > 5
                 ? 'text-red-600'
                 : (kpis?.average_variance_percentage || 0) > 2
-                ? 'text-yellow-600'
-                : 'text-green-600'
+                  ? 'text-yellow-600'
+                  : 'text-green-600'
             }
           />
 
@@ -243,6 +254,127 @@ export function DashboardView() {
               (kpis?.critical_variances || 0) > 0 ? 'text-red-600' : 'text-green-600'
             }
           />
+        </div>
+      </section>
+
+      {/* Governance & Action Center (New Phase 3) */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <ActionCenterWidget />
+      </div>
+
+      {/* Team Performance Section */}
+      <section aria-labelledby="team-performance-heading">
+        <h2 id="team-performance-heading" className="text-lg font-semibold mb-4">أداء الفريق</h2>
+        <div className="grid gap-6 lg:grid-cols-2">
+          {/* Today's Attendance */}
+          <Card className="bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-950/20 dark:to-indigo-950/20 border-blue-100 dark:border-blue-900/30">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base flex items-center gap-2">
+                <UserCheck className="h-5 w-5 text-blue-600" />
+                حضور اليوم
+              </CardTitle>
+              <CardDescription>ملخص الحضور لليوم الحالي</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {attendanceLoading ? (
+                <div className="animate-pulse space-y-3">
+                  <div className="h-8 bg-gray-200 rounded w-1/2" />
+                  <div className="h-4 bg-gray-200 rounded w-3/4" />
+                </div>
+              ) : attendance ? (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="h-12 w-12 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
+                        <CheckCircle className="h-6 w-6 text-green-600" />
+                      </div>
+                      <div>
+                        <p className="text-2xl font-bold">{attendance.today_present}</p>
+                        <p className="text-xs text-muted-foreground">حاضر</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="h-12 w-12 rounded-full bg-yellow-100 dark:bg-yellow-900/30 flex items-center justify-center">
+                        <Clock className="h-6 w-6 text-yellow-600" />
+                      </div>
+                      <div>
+                        <p className="text-2xl font-bold">{attendance.today_late}</p>
+                        <p className="text-xs text-muted-foreground">متأخر</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-xs mb-1">
+                      <span>نسبة الحضور</span>
+                      <span className="font-medium">
+                        {attendance.total_employees > 0
+                          ? Math.round((attendance.today_present / attendance.total_employees) * 100)
+                          : 0}%
+                      </span>
+                    </div>
+                    <Progress
+                      value={attendance.total_employees > 0
+                        ? (attendance.today_present / attendance.total_employees) * 100
+                        : 0}
+                      className="h-2"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">لا توجد بيانات</p>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Team Leaderboard */}
+          <Card className="bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/20 dark:to-orange-950/20 border-amber-100 dark:border-amber-900/30">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Trophy className="h-5 w-5 text-amber-600" />
+                أفضل الموظفين (30 يوم)
+              </CardTitle>
+              <CardDescription>ترتيب النقاط والإنجازات</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {leaderboardLoading ? (
+                <div className="space-y-2">
+                  {[...Array(5)].map((_, i) => (
+                    <div key={i} className="flex items-center gap-3 animate-pulse">
+                      <div className="h-8 w-8 rounded-full bg-gray-200" />
+                      <div className="flex-1 h-4 bg-gray-200 rounded" />
+                    </div>
+                  ))}
+                </div>
+              ) : leaderboard.length > 0 ? (
+                <div className="space-y-2">
+                  {leaderboard.map((employee, index) => (
+                    <div
+                      key={employee.user_id}
+                      className="flex items-center gap-3 p-2 rounded-lg hover:bg-white/50 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                      onClick={() => router.push(`/dashboard/employees/${employee.user_id}`)}
+                    >
+                      <div className={`h-8 w-8 rounded-full flex items-center justify-center text-sm font-bold ${index === 0 ? 'bg-yellow-400 text-yellow-900' :
+                        index === 1 ? 'bg-gray-300 text-gray-700' :
+                          index === 2 ? 'bg-amber-600 text-white' :
+                            'bg-gray-100 text-gray-600'
+                        }`}>
+                        {index + 1}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">{employee.full_name}</p>
+                        <p className="text-xs text-muted-foreground">{employee.completed_tasks} مهمة</p>
+                      </div>
+                      <Badge variant="secondary" className="shrink-0">
+                        {employee.total_points?.toFixed(0) || 0} نقطة
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground text-center py-4">لا توجد بيانات</p>
+              )}
+            </CardContent>
+          </Card>
         </div>
       </section>
 
@@ -336,14 +468,13 @@ export function DashboardView() {
                             handleActivityClick(activity)
                           }
                         }}
-                        aria-label={`${activity.description}, ${
-                          new Date(activity.created_at).getTime() >
+                        aria-label={`${activity.description}, ${new Date(activity.created_at).getTime() >
                           Date.now() - 24 * 60 * 60 * 1000
-                            ? formatDistanceToNow(new Date(activity.created_at), {
-                                addSuffix: true,
-                              })
-                            : format(new Date(activity.created_at), 'PPp')
-                        }`}
+                          ? formatDistanceToNow(new Date(activity.created_at), {
+                            addSuffix: true,
+                          })
+                          : format(new Date(activity.created_at), 'PPp')
+                          }`}
                       >
                         <Avatar className="h-8 w-8">
                           <AvatarFallback className="bg-primary/10">
@@ -356,10 +487,10 @@ export function DashboardView() {
                           </p>
                           <p className="text-xs text-muted-foreground">
                             {new Date(activity.created_at).getTime() >
-                            Date.now() - 24 * 60 * 60 * 1000
+                              Date.now() - 24 * 60 * 60 * 1000
                               ? formatDistanceToNow(new Date(activity.created_at), {
-                                  addSuffix: true,
-                                })
+                                addSuffix: true,
+                              })
                               : format(new Date(activity.created_at), 'PPp')}
                           </p>
                         </div>

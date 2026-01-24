@@ -1,0 +1,6 @@
+{
+    "output":  "node.exe : Loaded cached credentials.\r\nAt C:\\Users\\mahmo\\AppData\\Roaming\\npm\\gemini.ps1:24 char:5\r\n+     \u0026 \"node$exe\"  \"$basedir/node_modules/@google/gemini-cli/dist/inde ...\r\n+     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : NotSpecified: (Loaded cached credentials.:String) [], RemoteException\r\n    + FullyQualifiedErrorId : NativeCommandError\r\n \r\nServer \u0027companion\u0027 supports tool updates. Listening for changes...\r\nSystem Online\r\n",
+    "status":  "success",
+    "timestamp":  "20260124-214652",
+    "id":  "test_001_dashboard_check"
+}

@@ -1,0 +1,10 @@
+{
+    "id": "CMD_VERIFY_LOCK_001",
+    "instruction": "Briefly confirm that you are ready for locked operations.",
+    "model": "gemini-2.5-flash",
+    "locking": {
+        "resources": [
+            "worker/src/db/schema.ts"
+        ]
+    }
+}

@@ -1,0 +1,5 @@
+{
+    "id": "test_002_dashboard_verify",
+    "instruction": "Say 'Dashboard logic verified' to confirm the fix.",
+    "model": "gemini-2.5-flash"
+}

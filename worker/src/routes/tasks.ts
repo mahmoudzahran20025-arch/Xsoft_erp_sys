@@ -47,6 +47,26 @@ export function registerTaskRoutes(router: Router): void {
       auditLog('task', 'create')(async (request: AuthenticatedRequest, env: Env) => {
         try {
           const body: any = await request.json()
+
+          // Check for Broadcast Mode (Multi-Branch)
+          if (Array.isArray(body.branch_ids) && body.branch_ids.length > 0) {
+            if (!body.title || !body.assigned_to || !body.due_date) {
+              return ErrorResponses.badRequest('title, assigned_to, and due_date are required for broadcast')
+            }
+            const result = await taskService.broadcast(env, {
+              title: body.title,
+              description: body.description || '',
+              assigned_to: body.assigned_to,
+              branch_ids: body.branch_ids,
+              status: body.status,
+              priority: body.priority,
+              due_date: new Date(body.due_date),
+              created_by: request.userId!,
+            })
+            return successResponse(result)
+          }
+
+          // Single Branch Mode
           if (!body?.title || !body?.branch_id || !body?.assigned_to || !body?.due_date) {
             return ErrorResponses.badRequest('title, branch_id, assigned_to, and due_date are required')
           }

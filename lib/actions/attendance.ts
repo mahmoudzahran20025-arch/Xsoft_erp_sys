@@ -136,14 +136,20 @@ export async function adjustAttendance(
     check_out_time?: Date
     status?: 'present' | 'absent' | 'late' | 'half_day'
     notes?: string
+    manager_notes?: string
+    penalty_status?: 'none' | 'warning' | 'deduction'
+    penalty_amount?: number
   }
 ) {
   try {
-    const response = await api.put(`/api/attendance/${attendanceId}/adjust`, {
+    const response = await api.put(`/api/attendance/${attendanceId}`, {
       check_in_time: data.check_in_time?.toISOString(),
       check_out_time: data.check_out_time?.toISOString(),
       status: data.status,
       notes: data.notes,
+      manager_notes: data.manager_notes,
+      penalty_status: data.penalty_status,
+      penalty_amount: data.penalty_amount,
     })
     if (!response.success) {
       throw new Error(response.error?.message || 'Failed to adjust attendance')

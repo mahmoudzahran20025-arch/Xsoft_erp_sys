@@ -8,7 +8,7 @@
  */
 
 import { useAuth } from '@clerk/nextjs'
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import type { ApiResponse } from '@/lib/types/api'
 import { API_BASE_URL, IS_DEV } from '@/lib/config/api'
 
@@ -111,7 +111,7 @@ export function useClientApi() {
         return typedBody
     }, [getToken])
 
-    const api = {
+    const api = useMemo(() => ({
         get: <T = any>(endpoint: string) => apiRequest<T>(endpoint),
         post: <T = any>(endpoint: string, data?: any) =>
             apiRequest<T>(endpoint, {
@@ -123,9 +123,14 @@ export function useClientApi() {
                 method: 'PUT',
                 body: data ? JSON.stringify(data) : undefined,
             }),
+        patch: <T = any>(endpoint: string, data?: any) =>
+            apiRequest<T>(endpoint, {
+                method: 'PATCH',
+                body: data ? JSON.stringify(data) : undefined,
+            }),
         delete: <T = any>(endpoint: string) =>
             apiRequest<T>(endpoint, { method: 'DELETE' }),
-    }
+    }), [apiRequest])
 
     return {
         api,

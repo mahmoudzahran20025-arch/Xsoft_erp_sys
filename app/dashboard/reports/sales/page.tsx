@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function SalesReportPage() {
   return (
-    <RequirePermission permission="sales:read">
+    <RequirePermission permission="sales.read">
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold">Sales Report</h1>

@@ -7,7 +7,7 @@ import { revalidatePath } from 'next/cache'
 // Types
 // ============================================================================
 
-export type DocumentType = 'transfer' | 'return' | 'waste' | 'invoice' | 'receipt' | 'other'
+export type DocumentType = 'transfer' | 'return' | 'waste' | 'invoice' | 'receipt' | 'factory_request' | 'other'
 export type DocumentStatus = 'draft' | 'pending' | 'approved' | 'posted' | 'rejected' | 'archived'
 
 export interface Document {
@@ -15,6 +15,7 @@ export interface Document {
   document_number: string
   document_type: DocumentType
   status: DocumentStatus
+  fulfillment_status?: 'unfulfilled' | 'partial' | 'fulfilled' | 'disputed'
   document_date: string
   branch_id: string
   destination_branch_id?: string
@@ -36,6 +37,9 @@ export interface DocumentItem {
   document_id: string
   product_id: string
   quantity: number
+  requested_quantity?: number
+  accepted_quantity?: number
+  rejection_reason?: string
   unit_price: number
   total_price: number
   notes?: string
@@ -52,6 +56,7 @@ export interface CreateDocumentData {
   items: {
     product_id: string
     quantity: number
+    requested_quantity?: number
     unit_price: number
     notes?: string
   }[]

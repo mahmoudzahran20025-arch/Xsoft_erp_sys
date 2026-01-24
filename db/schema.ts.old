@@ -15,6 +15,7 @@ export type Product = InferSelectModel<typeof products>
 export type InventoryMovement = InferSelectModel<typeof inventoryMovements>
 export type Task = InferSelectModel<typeof tasks>
 export type AuditLog = InferSelectModel<typeof auditLog>
+export type Attendance = InferSelectModel<typeof attendance>
 
 // ============================================================================
 // CORE TABLES
@@ -209,6 +210,10 @@ export const shifts = sqliteTable('shifts', {
   shift_type: text('shift_type', {
     enum: ['morning', 'evening', 'night']
   }).notNull(),
+
+  // Operational Date: The "Business Day" this shift belongs to (e.g. 2 AM check-in = Prev Day)
+  operational_date: text('operational_date').notNull().default(''), // Default for migration safety
+
   start_time: integer('start_time', { mode: 'timestamp' }).notNull(),
   end_time: integer('end_time', { mode: 'timestamp' }),
   status: text('status', {
@@ -249,6 +254,12 @@ export const attendance = sqliteTable('attendance', {
   created_by: text('created_by')
     .notNull()
     .references(() => users.id),
+  // Governance fields
+  manager_notes: text('manager_notes'),
+  penalty_status: text('penalty_status', { enum: ['none', 'warning', 'deduction'] }),
+  penalty_amount: real('penalty_amount'),
+  reviewed_by: text('reviewed_by').references(() => users.id),
+
   created_at: integer('created_at', { mode: 'timestamp' })
     .notNull()
     .$defaultFn(() => new Date()),
@@ -287,6 +298,17 @@ export const tasks = sqliteTable('tasks', {
   updated_at: integer('updated_at', { mode: 'timestamp' })
     .notNull()
     .$defaultFn(() => new Date()),
+  // Gamification fields - points system
+  task_type: text('task_type', { enum: ['daily', 'one_time', 'recurring'] }).default('one_time'),
+  task_value: integer('task_value').default(70),
+  actual_points_earned: integer('actual_points_earned'),
+  completion_rate: integer('completion_rate'),
+  recurrence_pattern: text('recurrence_pattern'),
+  scheduled_date: text('scheduled_date'),
+  assigned_at: text('assigned_at'),
+  started_at: text('started_at'),
+  manager_notes: text('manager_notes'),
+  employee_notes: text('employee_notes'),
 })
 
 // ============================================================================
@@ -350,11 +372,17 @@ export const documents = sqliteTable('documents', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   document_number: text('document_number').notNull().unique(),
   document_type: text('document_type', {
-    enum: ['transfer', 'return', 'waste', 'invoice', 'receipt', 'other']
+    enum: ['transfer', 'return', 'waste', 'invoice', 'receipt', 'factory_request', 'other']
   }).notNull(),
   status: text('status', {
     enum: ['draft', 'pending', 'approved', 'posted', 'rejected', 'archived']
   }).notNull().default('draft'),
+
+  // Factory Order specific status
+  fulfillment_status: text('fulfillment_status', {
+    enum: ['unfulfilled', 'partial', 'fulfilled', 'disputed']
+  }).default('unfulfilled'),
+
   document_date: integer('document_date', { mode: 'timestamp' })
     .notNull()
     .$defaultFn(() => new Date()),
@@ -387,14 +415,19 @@ export const documents = sqliteTable('documents', {
 /**
  * Document Items table - Items within a document
  */
-export const documentItems = sqliteTable('document_items', {
-  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   document_id: text('document_id').references(() => documents.id).notNull(),
-  product_id: text('product_id').references(() => products.id).notNull(),
-  quantity: integer('quantity').notNull(),
-  unit_price: real('unit_price').notNull(), // At time of document
-  total_price: real('total_price').notNull(),
-  notes: text('notes'),
+    product_id: text('product_id').references(() => products.id).notNull(),
+
+      // Factory Order Flow
+      requested_quantity: integer('requested_quantity'), // The original ask
+        accepted_quantity: integer('accepted_quantity'),   // What the factory approved/sent
+          rejection_reason: text('rejection_reason'),        // Why it was changed/rejected
+
+            quantity: integer('quantity').notNull(), // The final effective quantity (matches accepted if fulfilled)
+              unit_price: real('unit_price').notNull(), // At time of document
+                total_price: real('total_price').notNull(),
+                  notes: text('notes'),
 })
 
 // ============================================================================

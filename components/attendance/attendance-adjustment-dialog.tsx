@@ -42,11 +42,17 @@ export function AttendanceAdjustmentDialog({
   const [checkOutTime, setCheckOutTime] = useState('')
   const [status, setStatus] = useState<'present' | 'absent' | 'late' | 'half_day'>('present')
   const [notes, setNotes] = useState('')
+
+  // Governance State
+  const [managerNotes, setManagerNotes] = useState('')
+  const [penaltyStatus, setPenaltyStatus] = useState<'none' | 'warning' | 'deduction'>('none')
+  const [penaltyAmount, setPenaltyAmount] = useState('')
+
   const [isLoading, setIsLoading] = useState(false)
 
   useEffect(() => {
     if (attendance) {
-      setCheckInTime(format(attendance.check_in_time, "yyyy-MM-dd'T'HH:mm"))
+      setCheckInTime(attendance.check_in_time ? format(attendance.check_in_time, "yyyy-MM-dd'T'HH:mm") : '')
       setCheckOutTime(
         attendance.check_out_time
           ? format(attendance.check_out_time, "yyyy-MM-dd'T'HH:mm")
@@ -54,6 +60,11 @@ export function AttendanceAdjustmentDialog({
       )
       setStatus(attendance.status)
       setNotes(attendance.notes || '')
+
+      // Governance fields
+      setManagerNotes(attendance.manager_notes || '')
+      setPenaltyStatus(attendance.penalty_status || 'none')
+      setPenaltyAmount(attendance.penalty_amount?.toString() || '')
     }
   }, [attendance])
 
@@ -69,6 +80,9 @@ export function AttendanceAdjustmentDialog({
         check_out_time: checkOutTime ? new Date(checkOutTime) : undefined,
         status,
         notes: notes || undefined,
+        manager_notes: managerNotes || undefined,
+        penalty_status: penaltyStatus,
+        penalty_amount: penaltyStatus === 'deduction' && penaltyAmount ? parseFloat(penaltyAmount) : undefined,
       })
 
       if (result.success) {
@@ -147,6 +161,55 @@ export function AttendanceAdjustmentDialog({
             <p className="text-xs text-gray-500">
               Explain the reason for this manual adjustment
             </p>
+          </div>
+
+          <div className="border-t pt-4 mt-4">
+            <h4 className="text-sm font-medium mb-3">Governance & Penalties</h4>
+
+            <div className="grid gap-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="penalty-status">Action Type</Label>
+                  <Select value={penaltyStatus} onValueChange={(value: any) => setPenaltyStatus(value)}>
+                    <SelectTrigger id="penalty-status">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">None</SelectItem>
+                      <SelectItem value="warning">Warning</SelectItem>
+                      <SelectItem value="deduction">Deduction</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {penaltyStatus === 'deduction' && (
+                  <div className="space-y-2">
+                    <Label htmlFor="penalty-amount">Amount (SAR)</Label>
+                    <Input
+                      id="penalty-amount"
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      value={penaltyAmount}
+                      onChange={(e) => setPenaltyAmount(e.target.value)}
+                      placeholder="0.00"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="manager-notes">Manager/HR Notes</Label>
+                <Textarea
+                  id="manager-notes"
+                  placeholder="Internal notes regarding this action..."
+                  value={managerNotes}
+                  onChange={(e) => setManagerNotes(e.target.value)}
+                  rows={2}
+                  className="bg-red-50/50"
+                />
+              </div>
+            </div>
           </div>
 
           <DialogFooter>

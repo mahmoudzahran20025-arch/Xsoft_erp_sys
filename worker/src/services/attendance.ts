@@ -8,23 +8,26 @@
 import { Env } from '../types/env';
 import { getDatabase, schema } from '../db';
 import { and, eq, gte, lte, desc, sql } from 'drizzle-orm';
+import { EmployeeScheduleRepository } from '../repositories/employee-schedule.repository';
+
+import { getAttendanceRepository } from '../repositories/attendance.repository';
+
+import { getOperationalDate } from '../utils/date-utils';
 
 export interface CheckInInput {
-  user_id: string;
-  branch_id: string;
-  notes?: string;
+  // ... existing interface ...
 }
 
-/**
- * Checks in a user for the current day.
- * Requirement 18.1: Implement checkIn() method
- */
 export async function checkIn(_env: Env, input: CheckInInput) {
+  // ... existing setup ...
   const db = getDatabase();
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const today = new Date(); // Current actual time
 
-  // Lookup user by clerk_id to get the actual user.id (UUID) for foreign key
+  // OPERATIONAL DAY LOGIC:
+  // If it's 2 AM, this returns yesterday's date string.
+  const todayStr = getOperationalDate(today);
+
+  // ... (user lookup code) ...
   const [user] = await db.select()
     .from(schema.users)
     .where(eq(schema.users.clerk_id, input.user_id))
@@ -36,11 +39,11 @@ export async function checkIn(_env: Env, input: CheckInInput) {
 
   const actualUserId = user.id;
 
-  // Check if already checked in today
+  // ... (existing check logic) ...
   const existingEntry = await db.select().from(schema.attendance).where(
     and(
       eq(schema.attendance.user_id, actualUserId),
-      eq(schema.attendance.attendance_date, today)
+      eq(schema.attendance.attendance_date, todayStr)
     )
   ).limit(1);
 
@@ -48,16 +51,54 @@ export async function checkIn(_env: Env, input: CheckInInput) {
     throw new Error('User has already checked in today.');
   }
 
+  const schedulesRepo = new EmployeeScheduleRepository();
+  const attendanceRepo = getAttendanceRepository(); // NEW: Get repo
+
+  // Use the operational date to determine the day of week for the schedule
+  const operationalDay = new Date(todayStr);
+  const dayOfWeek = operationalDay.getDay(); // 0-6
+
+  // Get schedule for today
+  const schedule = await schedulesRepo.findByUserIdAndDay(actualUserId, dayOfWeek);
+
+  let status: 'present' | 'late' | 'absent' = 'present';
+
+  // NEW: Check for approved exemption
+  const exemption = await attendanceRepo.findApprovedExemption(actualUserId, todayStr);
+
+  // Calculate variance if schedule exists
+  if (schedule && !schedule.is_off && schedule.start_time) {
+    const now = new Date();
+    const [schedHour, schedMin] = schedule.start_time.split(':').map(Number);
+
+    const scheduledTime = new Date(now);
+    scheduledTime.setHours(schedHour, schedMin, 0, 0);
+
+    // Calculate difference in minutes
+    const diffMs = now.getTime() - scheduledTime.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+
+    // If late by more than 15 minutes
+    if (diffMins > 15) {
+      if (exemption && exemption.type === 'late_entry') {
+        // User has an approved late entry exemption
+        status = 'present';
+      } else {
+        status = 'late';
+      }
+    }
+  }
+
   const [newAttendance] = await db.insert(schema.attendance).values({
     user_id: actualUserId,
     branch_id: input.branch_id,
-    attendance_date: today,
-    check_in_time: new Date(),
-    status: 'present', // Simplified status
-    notes: input.notes,
-    created_by: actualUserId, // Use actual user ID
-    created_at: new Date(),
-    updated_at: new Date(),
+    attendance_date: todayStr,
+    check_in_time: new Date().toISOString(),
+    status: status,
+    notes: exemption ? `Exemption: ${exemption.reason}` : input.notes, // Append note
+    created_by: actualUserId,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
   }).returning();
 
   return newAttendance;
@@ -122,10 +163,10 @@ export async function list(_env: Env, input: ListAttendanceInput) {
     conditions.push(eq(schema.attendance.user_id, input.user_id));
   }
   if (input.start_date) {
-    conditions.push(gte(schema.attendance.attendance_date, input.start_date));
+    conditions.push(gte(schema.attendance.attendance_date, input.start_date.toISOString()));
   }
   if (input.end_date) {
-    conditions.push(lte(schema.attendance.attendance_date, input.end_date));
+    conditions.push(lte(schema.attendance.attendance_date, input.end_date.toISOString()));
   }
 
   const page = input.page ?? 1;
@@ -235,6 +276,10 @@ export interface AdjustAttendanceInput {
   check_out_time?: Date;
   status: 'present' | 'absent' | 'late' | 'half_day';
   notes?: string;
+  manager_notes?: string;
+  penalty_status?: 'none' | 'warning' | 'deduction';
+  penalty_amount?: number;
+  reviewed_by?: string;
 }
 
 export async function adjust(_env: Env, input: AdjustAttendanceInput) {
@@ -247,12 +292,16 @@ export async function adjust(_env: Env, input: AdjustAttendanceInput) {
   const [updated] = await db
     .update(schema.attendance)
     .set({
-      check_in_time: input.check_in_time,
-      check_out_time: input.check_out_time,
+      check_in_time: input.check_in_time.toISOString(),
+      check_out_time: input.check_out_time?.toISOString(),
       work_hours: workHours,
       status: input.status,
       notes: input.notes,
-      updated_at: new Date(),
+      manager_notes: input.manager_notes,
+      penalty_status: input.penalty_status,
+      penalty_amount: input.penalty_amount,
+      reviewed_by: input.reviewed_by,
+      updated_at: new Date().toISOString(),
     })
     .where(eq(schema.attendance.id, input.attendance_id))
     .returning();

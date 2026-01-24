@@ -84,9 +84,22 @@ export function AuthGuard({ children, redirectOnFailure = true }: AuthGuardProps
         )
     }
 
-    // If no user and not loading, show skeleton (waiting for auth to resolve)
+    // If no user and not loading, show Unauthenticated state (instead of infinite loading)
     if (!user && !isLoading) {
-        return <AuthLoadingSkeleton />
+        return (
+            <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4 space-y-4">
+                <div className="text-center space-y-2">
+                    <h1 className="text-2xl font-bold">Session Expired</h1>
+                    <p className="text-muted-foreground">Please sign in to continue.</p>
+                </div>
+                <button
+                    onClick={() => router.push('/sign-in')}
+                    className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors"
+                >
+                    Sign In
+                </button>
+            </div>
+        )
     }
 
     // User is authenticated, render children

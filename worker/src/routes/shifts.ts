@@ -11,19 +11,20 @@ import { successResponse, createdResponse, noContentResponse, ErrorResponses } f
 import { AuthenticatedRequest, requirePermission, auditLog } from '../middleware';
 import * as shiftService from '../services/shifts';
 import * as expenseService from '../services/expenses';
-import { getDatabase, schema } from '../db';
-import { eq } from 'drizzle-orm';
+import { initSQLExecutor } from '../db/sql/executor';
+import { getUsersRepository } from '../repositories/users.repository';
 
 export function registerShiftRoutes(router: Router): void {
   // List shifts
   router.post('/api/shifts', requirePermission('shifts.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
+      initSQLExecutor(env.DB);
       const body: any = await request.json();
       const filters = body?.filters ?? {};
 
-      // Enforce branch access logic
-      const db = getDatabase();
-      const [user] = await db.select().from(schema.users).where(eq(schema.users.id, request.userId!));
+      // Enforce branch access logic using SQL-first repository
+      const usersRepo = getUsersRepository();
+      const user = await usersRepo.findByClerkId(request.userId!);
 
       if (!user) {
         return ErrorResponses.unauthorized('User not found');
@@ -33,7 +34,7 @@ export function registerShiftRoutes(router: Router): void {
 
       // If NOT Admin, enforce their own branch
       if (user.role !== 'Admin') {
-        branchId = user.branch_id;
+        branchId = user.branch_id ?? undefined;
       }
 
       const result = await shiftService.listShifts(env, {

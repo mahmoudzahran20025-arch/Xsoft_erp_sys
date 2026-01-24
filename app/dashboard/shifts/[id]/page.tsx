@@ -15,7 +15,7 @@ interface ShiftReportPageProps {
 
 export default function ShiftReportPage({ params }: ShiftReportPageProps) {
   return (
-    <RequirePermission permission="shifts:read">
+    <RequirePermission permission="shifts.read">
       <ShiftReport shiftId={params.id} />
     </RequirePermission>
   )

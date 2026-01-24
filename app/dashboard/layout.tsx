@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, memo } from 'react'
 import { Sidebar, MobileSidebar } from '@/components/layout/sidebar'
 import { Header } from '@/components/layout/header'
 import { BottomNav } from '@/components/layout/bottom-nav'
@@ -11,6 +11,11 @@ import { usePathname } from 'next/navigation'
 import { AuthGuard } from '@/components/auth/auth-guard'
 import { useAuth } from '@/lib/providers/auth-provider'
 import { getFilteredNavItems } from '@/lib/config/navigation'
+
+// Memoize heavy components to prevent unnecessary re-renders
+const MemoizedSidebar = memo(Sidebar)
+const MemoizedMobileSidebar = memo(MobileSidebar)
+const MemoizedHeader = memo(Header)
 
 export default function DashboardLayout({
   children,
@@ -71,7 +76,7 @@ export default function DashboardLayout({
 
         {/* Desktop Sidebar */}
         <div className="hidden lg:block">
-          <Sidebar
+          <MemoizedSidebar
             collapsed={sidebarCollapsed}
             items={navItems as any}
             isLoading={isLoading}
@@ -79,7 +84,7 @@ export default function DashboardLayout({
         </div>
 
         {/* Mobile Sidebar */}
-        <MobileSidebar
+        <MemoizedMobileSidebar
           open={mobileSidebarOpen}
           onOpenChange={setMobileSidebarOpen}
           items={navItems as any}
@@ -91,7 +96,7 @@ export default function DashboardLayout({
           className={`transition-all duration-300 ${sidebarCollapsed ? 'lg:pl-16' : 'lg:pl-64'
             }`}
         >
-          <Header onMenuClick={() => setMobileSidebarOpen(true)} />
+          <MemoizedHeader onMenuClick={() => setMobileSidebarOpen(true)} />
 
           {/* Main content with bottom padding on mobile for bottom nav */}
           <main id="main-content" className="p-4 pb-20 md:p-6 lg:p-8 lg:pb-8" role="main">
