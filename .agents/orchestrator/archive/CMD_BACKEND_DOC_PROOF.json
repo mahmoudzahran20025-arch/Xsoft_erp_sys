@@ -1,0 +1,15 @@
+{
+    "id": "CMD_BACKEND_DOC_PROOF",
+    "workflow": [
+        {
+            "name": "Step 1: Deep Backend Analysis",
+            "instruction": "Read the following files to understand the system architecture:\n1. `worker/src/services/inventory.ts`\n2. `worker/src/services/products.ts`\n3. `worker/src/routes/inventory.ts`\n4. `worker/src/routes/products.ts`\n\nAnalyze the relationship between Services and Routes, specifically focusing on:\n- How Zod validation is implemented (e.g. `MovementTypeSchema`).\n- How Date objects are handled vs string storage.\n- The pattern for error handling and response formatting.",
+            "model": "gemini-2.5-pro"
+        },
+        {
+            "name": "Step 2: Generate Technical Documentation",
+            "instruction": "Create a comprehensive technical document at `docs/CLI_BACKEND_DOCUMENTATION.md`. \n\nCONTENT REQUIREMENTS:\n1. **Header:** Title 'Backend Architecture & Recent Refactoring Report'. Subtitle: '**Generated Automatically by Gemini CLI**'.\n2. **Architecture Overview:** Explain the Service-Controller pattern used in `worker/src`.\n3. **Security & Validation:** detailed section on how inputs are validated (Zod, Enums) before hitting the DB.\n4. **Critical Fixes:** Document the recent fix for `inventory.ts` (Date casting) and `products.ts` (API mismatch).\n5. **Conclusion:** Assessment of codebase health.\n\nNOTE: Use professional Markdown features (Tables, Code Blocks, Alerts).",
+            "model": "gemini-2.5-pro"
+        }
+    ]
+}

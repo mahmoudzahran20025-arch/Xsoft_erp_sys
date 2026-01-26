@@ -1,0 +1,48 @@
+[2026-01-25T01:21:09.000Z] Received: {"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"gemini-cli-mcp-client","version":"0.0.1"}},"jsonrpc":"2.0","id":0}
+[2026-01-25T01:21:09.003Z] Handling initialize
+[2026-01-25T01:21:09.131Z] Received: {"method":"notifications/initialized","jsonrpc":"2.0"}
+[2026-01-25T01:21:09.131Z] Initialized notification received
+[2026-01-25T01:21:09.131Z] Received: {"method":"tools/list","params":{},"jsonrpc":"2.0","id":1}
+[2026-01-25T01:21:09.132Z] Listing tools
+[2026-01-25T01:22:06.778Z] Received: {"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"gemini-cli-mcp-client","version":"0.0.1"}},"jsonrpc":"2.0","id":0}
+[2026-01-25T01:22:06.783Z] Handling initialize
+[2026-01-25T01:22:06.847Z] Received: {"method":"notifications/initialized","jsonrpc":"2.0"}
+[2026-01-25T01:22:06.847Z] Initialized notification received
+[2026-01-25T01:22:06.848Z] Received: {"method":"tools/list","params":{},"jsonrpc":"2.0","id":1}
+[2026-01-25T01:22:06.849Z] Listing tools
+[2026-01-25T01:26:49.861Z] Received: {"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"gemini-cli-mcp-client","version":"0.0.1"}},"jsonrpc":"2.0","id":0}
+[2026-01-25T01:26:49.862Z] Handling initialize
+[2026-01-25T01:26:49.875Z] Received: {"method":"notifications/initialized","jsonrpc":"2.0"}
+[2026-01-25T01:26:49.875Z] Initialized notification received
+[2026-01-25T01:26:49.876Z] Received: {"method":"tools/list","params":{},"jsonrpc":"2.0","id":1}
+[2026-01-25T01:26:49.876Z] Listing tools
+[2026-01-25T01:28:19.242Z] Received: {"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"gemini-cli-mcp-client","version":"0.0.1"}},"jsonrpc":"2.0","id":0}
+[2026-01-25T01:28:19.244Z] Handling initialize
+[2026-01-25T01:28:19.312Z] Received: {"method":"notifications/initialized","jsonrpc":"2.0"}
+[2026-01-25T01:28:19.313Z] Initialized notification received
+[2026-01-25T01:28:19.314Z] Received: {"method":"tools/list","params":{},"jsonrpc":"2.0","id":1}
+[2026-01-25T01:28:19.314Z] Listing tools
+[2026-01-25T01:30:32.738Z] Received: {"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"gemini-cli-mcp-client","version":"0.0.1"}},"jsonrpc":"2.0","id":0}
+[2026-01-25T01:30:32.740Z] Handling initialize
+[2026-01-25T01:30:32.758Z] Received: {"method":"notifications/initialized","jsonrpc":"2.0"}
+[2026-01-25T01:30:32.759Z] Initialized notification received
+[2026-01-25T01:30:32.759Z] Received: {"method":"tools/list","params":{},"jsonrpc":"2.0","id":1}
+[2026-01-25T01:30:32.760Z] Listing tools
+[2026-01-25T01:32:49.207Z] Received: {"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"gemini-cli-mcp-client","version":"0.0.1"}},"jsonrpc":"2.0","id":0}
+[2026-01-25T01:32:49.209Z] Handling initialize
+[2026-01-25T01:32:49.223Z] Received: {"method":"notifications/initialized","jsonrpc":"2.0"}
+[2026-01-25T01:32:49.223Z] Initialized notification received
+[2026-01-25T01:32:49.224Z] Received: {"method":"tools/list","params":{},"jsonrpc":"2.0","id":1}
+[2026-01-25T01:32:49.224Z] Listing tools
+[2026-01-25T01:40:10.738Z] Received: {"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"gemini-cli-mcp-client","version":"0.0.1"}},"jsonrpc":"2.0","id":0}
+[2026-01-25T01:40:10.740Z] Handling initialize
+[2026-01-25T01:40:10.793Z] Received: {"method":"notifications/initialized","jsonrpc":"2.0"}
+[2026-01-25T01:40:10.794Z] Initialized notification received
+[2026-01-25T01:40:10.794Z] Received: {"method":"tools/list","params":{},"jsonrpc":"2.0","id":1}
+[2026-01-25T01:40:10.794Z] Listing tools
+[2026-01-25T01:41:55.959Z] Received: {"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"gemini-cli-mcp-client","version":"0.0.1"}},"jsonrpc":"2.0","id":0}
+[2026-01-25T01:41:55.961Z] Handling initialize
+[2026-01-25T01:41:55.977Z] Received: {"method":"notifications/initialized","jsonrpc":"2.0"}
+[2026-01-25T01:41:55.977Z] Initialized notification received
+[2026-01-25T01:41:55.978Z] Received: {"method":"tools/list","params":{},"jsonrpc":"2.0","id":1}
+[2026-01-25T01:41:55.978Z] Listing tools

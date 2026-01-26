@@ -1,0 +1,21 @@
+{
+    "id": "CMD_UPDATE_CONTEXT_001",
+    "workflow": [
+        {
+            "name": "Step 1: Detect Changes",
+            "instruction": "Read 'worker/src/db/schema.ts' and check for the '@context-tracked' tag in the header. Return a short message confirming it exists.",
+            "model": "gemini-2.5-flash"
+        },
+        {
+            "name": "Step 2: Update RAM",
+            "instruction": "I need you to generate the NEW content for 'PROJECT_CONTEXT.md'. Keep the existing structure but add a new item to 'Recent Changes': '4. Validated schema monitoring tag.'. Return the FULL FILE content.",
+            "model": "gemini-2.5-pro",
+            "context": "CURRENT_RAM_CONTENT"
+        }
+    ],
+    "locking": {
+        "resources": [
+            "PROJECT_CONTEXT.md"
+        ]
+    }
+}

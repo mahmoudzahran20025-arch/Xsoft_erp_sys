@@ -237,3 +237,32 @@ export async function adjustInventory(
     }
   }
 }
+/**
+ * Create batch inventory movements
+ */
+export async function createInventoryBatch(
+  data: {
+    type?: 'delivery' | 'audit' | 'return'
+    movements: any[]
+    metadata?: any
+  }
+): Promise<{ success: boolean; data?: any; error?: string }> {
+  try {
+    const response = await api.post('/api/inventory/batch', data)
+
+    if (!response.success) {
+      throw new Error(response.error?.message || 'Failed to process inventory batch')
+    }
+
+    revalidatePath('/dashboard/inventory')
+    revalidatePath('/dashboard/products')
+
+    return { success: true, data: response.data }
+  } catch (error) {
+    console.error('Error creating inventory batch:', error)
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Failed to process inventory batch',
+    }
+  }
+}

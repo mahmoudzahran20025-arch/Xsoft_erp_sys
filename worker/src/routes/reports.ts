@@ -236,4 +236,46 @@ export function registerReportsRoutes(router: Router): void {
       return ErrorResponses.databaseError('Failed to get dashboard metrics');
     }
   }));
+
+  /**
+   * GET /api/reports/inventory/daily - Get daily inventory report (Operational Sheet)
+   */
+  router.get('/api/reports/inventory/daily', requirePermission('reports.read')(async (request: AuthenticatedRequest, env: Env) => {
+    try {
+      const url = new URL(request.url);
+      const branchId = url.searchParams.get('branch_id');
+      const date = url.searchParams.get('date');
+
+      if (!branchId || !date) {
+        return ErrorResponses.badRequest('branch_id and date (YYYY-MM-DD) are required');
+      }
+
+      const report = await reportsService.getDailyInventoryReport(env, branchId, date);
+      return successResponse(report);
+    } catch (error) {
+      console.error('Error getting daily inventory report:', error);
+      return ErrorResponses.databaseError('Failed to get daily inventory report');
+    }
+  }));
+
+  /**
+   * GET /api/reports/inventory/monthly - Get monthly inventory report (Roll-up)
+   */
+  router.get('/api/reports/inventory/monthly', requirePermission('reports.read')(async (request: AuthenticatedRequest, env: Env) => {
+    try {
+      const url = new URL(request.url);
+      const branchId = url.searchParams.get('branch_id');
+      const month = url.searchParams.get('month'); // YYYY-MM
+
+      if (!branchId || !month) {
+        return ErrorResponses.badRequest('branch_id and month (YYYY-MM) are required');
+      }
+
+      const report = await reportsService.getMonthlyInventoryReport(env, branchId, month);
+      return successResponse(report);
+    } catch (error) {
+      console.error('Error getting monthly inventory report:', error);
+      return ErrorResponses.databaseError('Failed to get monthly inventory report');
+    }
+  }));
 }

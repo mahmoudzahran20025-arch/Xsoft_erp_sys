@@ -1,0 +1,18 @@
+{
+    "id": "CMD_LIVE_DEMO_001",
+    "workflow": [
+        {
+            "name": "Step 1: Junior Dev (Generate Bug)",
+            "instruction": "Write a TypeScript function that calculates the factorial of a number, BUT intentionally include an infinite loop bug. Do not explain the bug, just write the bad code.",
+            "model": "gemini-2.5-flash"
+        },
+        {
+            "name": "Step 2: Senior Dev (Code Review)",
+            "instruction": "Review the code from the previous step. Identify the bug (infinite loop), explain why it happens, and then provide the CORRECTED, working version of the function.",
+            "model": "gemini-2.5-pro"
+        }
+    ],
+    "locking": {
+        "resources": []
+    }
+}

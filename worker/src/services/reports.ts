@@ -55,6 +55,35 @@ export interface VarianceReportItem {
   variance_percentage: number;
 }
 
+export interface DailyInventoryReport {
+  date: string;
+  branch_name: string;
+  items: {
+    product_name: string;
+    product_code: string;
+    opening_balance: number;
+    inflows: number;
+    outflows: number;
+    waste: number;
+    returns: number;
+    expected_closing: number;
+    closing_balance: number;
+    variance: number;
+    notes: string;
+  }[];
+}
+
+export interface MonthlyInventoryReport {
+  month: string;
+  branch_name: string;
+  total_inflows: number;
+  total_outflows: number;
+  net_consumption: number;
+  total_variance: number;
+  top_variance_reasons: { reason: string; count: number }[];
+  daily_trends: { date: string; balance: number }[];
+}
+
 /**
  * Inventory report data
  */
@@ -126,11 +155,11 @@ export async function getSalesReport(
   const conditions = [];
 
   if (options.start_date) {
-    conditions.push(gte(schema.sales.sale_date, options.start_date));
+    conditions.push(gte(schema.sales.sale_date, options.start_date.toISOString()));
   }
 
   if (options.end_date) {
-    conditions.push(lte(schema.sales.sale_date, options.end_date));
+    conditions.push(lte(schema.sales.sale_date, options.end_date.toISOString()));
   }
 
   if (options.branch_id) {
@@ -467,10 +496,10 @@ export async function getVarianceReport(
     conditions.push(eq(schema.inventoryDailySnapshots.product_id, options.product_id));
   }
   if (options.start_date) {
-    conditions.push(gte(schema.inventoryDailySnapshots.snapshot_date, options.start_date));
+    conditions.push(gte(schema.inventoryDailySnapshots.snapshot_date, options.start_date.toISOString()));
   }
   if (options.end_date) {
-    conditions.push(lte(schema.inventoryDailySnapshots.snapshot_date, options.end_date));
+    conditions.push(lte(schema.inventoryDailySnapshots.snapshot_date, options.end_date.toISOString()));
   }
 
   const rows = await db
@@ -538,8 +567,8 @@ export async function getDashboardMetrics(
 
   // Build conditions for today's sales
   const todayConditions = [
-    gte(schema.sales.sale_date, startOfDay),
-    lte(schema.sales.sale_date, endOfDay),
+    gte(schema.sales.sale_date, startOfDay.toISOString()),
+    lte(schema.sales.sale_date, endOfDay.toISOString()),
   ];
 
   if (options.branch_id) {
@@ -651,7 +680,7 @@ export async function getDashboardMetrics(
   const recent_sales = recentSalesRaw.map((row) => ({
     id: row.id,
     sale_number: row.sale_number,
-    sale_date: row.sale_date,
+    sale_date: new Date(row.sale_date),
     total_amount: row.total_amount,
     branch_name: row.branch_name || 'Unknown',
     cashier_name: row.cashier_name || 'Unknown',
@@ -691,3 +720,139 @@ export async function getDashboardMetrics(
     top_products_today,
   };
 }
+
+/**
+ * Get specialized Daily Inventory Report
+ */
+export async function getDailyInventoryReport(
+  _env: Env,
+  branchId: string,
+  date: string // YYYY-MM-DD
+): Promise<DailyInventoryReport> {
+  const db = getDatabase();
+
+  const snapshots = await db
+    .select({
+      product_name: schema.products.name,
+      product_code: schema.products.code,
+      morning_count: schema.inventoryDailySnapshots.morning_count,
+      evening_count: schema.inventoryDailySnapshots.evening_count,
+      expected_closing: schema.inventoryDailySnapshots.expected_closing,
+      variance: schema.inventoryDailySnapshots.variance,
+      notes: schema.inventoryDailySnapshots.notes,
+      product_id: schema.inventoryDailySnapshots.product_id,
+    })
+    .from(schema.inventoryDailySnapshots)
+    .leftJoin(schema.products, eq(schema.inventoryDailySnapshots.product_id, schema.products.id))
+    .where(
+      and(
+        eq(schema.inventoryDailySnapshots.branch_id, branchId),
+        eq(schema.inventoryDailySnapshots.snapshot_date, date)
+      )
+    )
+    .all();
+
+  const movements = await db
+    .select({
+      product_id: schema.inventoryMovements.product_id,
+      type: schema.inventoryMovements.movement_type,
+      quantity: schema.inventoryMovements.quantity,
+    })
+    .from(schema.inventoryMovements)
+    .where(
+      and(
+        eq(schema.inventoryMovements.branch_id, branchId),
+        sql`date(${schema.inventoryMovements.created_at}) = ${date}`
+      )
+    )
+    .all();
+
+  const reportItems = snapshots.map(s => {
+    const itemMovements = movements.filter(m => m.product_id === s.product_id);
+    const inflows = itemMovements.filter(m => m.quantity > 0).reduce((acc, m) => acc + m.quantity, 0);
+    const outflows = itemMovements.filter(m => m.quantity < 0 && m.type !== 'waste' && m.type !== 'return').reduce((acc, m) => acc + Math.abs(m.quantity), 0);
+    const waste = itemMovements.filter(m => m.type === 'waste').reduce((acc, m) => acc + Math.abs(m.quantity), 0);
+    const returns = itemMovements.filter(m => m.type === 'return').reduce((acc, m) => acc + Math.abs(m.quantity), 0);
+
+    return {
+      product_name: s.product_name || 'Unknown',
+      product_code: s.product_code || 'Unknown',
+      opening_balance: Number(s.morning_count),
+      inflows,
+      outflows,
+      waste,
+      returns,
+      expected_closing: Number(s.expected_closing),
+      closing_balance: Number(s.evening_count),
+      variance: Number(s.variance),
+      notes: s.notes || '',
+    };
+  });
+
+  const branch = await db.select().from(schema.branches).where(eq(schema.branches.id, branchId)).get();
+
+  return {
+    date,
+    branch_name: branch?.name || 'Unknown',
+    items: reportItems
+  };
+}
+
+/**
+ * Get specialized Monthly Inventory Report
+ */
+export async function getMonthlyInventoryReport(
+  _env: Env,
+  branchId: string,
+  month: string // YYYY-MM
+): Promise<MonthlyInventoryReport> {
+  const db = getDatabase();
+
+  const snapshots = await db
+    .select({
+      date: schema.inventoryDailySnapshots.snapshot_date,
+      variance: schema.inventoryDailySnapshots.variance,
+      morning_count: schema.inventoryDailySnapshots.morning_count,
+      evening_count: schema.inventoryDailySnapshots.evening_count,
+    })
+    .from(schema.inventoryDailySnapshots)
+    .where(
+      and(
+        eq(schema.inventoryDailySnapshots.branch_id, branchId),
+        sql`strftime('%Y-%m', ${schema.inventoryDailySnapshots.snapshot_date}) = ${month}`
+      )
+    )
+    .all();
+
+  const movements = await db
+    .select({
+      type: schema.inventoryMovements.movement_type,
+      quantity: schema.inventoryMovements.quantity,
+    })
+    .from(schema.inventoryMovements)
+    .where(
+      and(
+        eq(schema.inventoryMovements.branch_id, branchId),
+        sql`strftime('%Y-%m', ${schema.inventoryMovements.created_at}) = ${month}`
+      )
+    )
+    .all();
+
+  const total_inflows = movements.filter(m => m.quantity > 0).reduce((acc, m) => acc + m.quantity, 0);
+  const total_outflows = movements.filter(m => m.quantity < 0).reduce((acc, m) => acc + Math.abs(m.quantity), 0);
+  const total_variance = snapshots.reduce((acc, s) => acc + Number(s.variance), 0);
+
+  const branch = await db.select().from(schema.branches).where(eq(schema.branches.id, branchId)).get();
+
+  return {
+    month,
+    branch_name: branch?.name || 'Unknown',
+    total_inflows,
+    total_outflows,
+    net_consumption: total_outflows, // Simplified
+    total_variance,
+    top_variance_reasons: [], // Requires notes analysis or reason field
+    daily_trends: snapshots.map(s => ({ date: s.date, balance: Number(s.evening_count) }))
+  };
+}
+

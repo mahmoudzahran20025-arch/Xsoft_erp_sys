@@ -4,7 +4,7 @@
  * Business logic for daily inventory snapshot operations.
  */
 
-import { and, eq, gte, lte, desc, sum, ne } from 'drizzle-orm';
+import { and, eq, gte, lte, desc, ne } from 'drizzle-orm';
 import { getDatabase, schema } from '../db';
 import { Env } from '../types/env';
 import { getOperationalDate } from '../utils/date-utils';
@@ -67,13 +67,13 @@ async function getCurrentBalance(productId: string, branchId: string): Promise<n
   const db = getDatabase();
   const result = await db
     .select({
-      total: sum(schema.inventoryMovements.quantity),
+      quantity: schema.inventoryBalances.quantity,
     })
-    .from(schema.inventoryMovements)
-    .where(and(eq(schema.inventoryMovements.product_id, productId), eq(schema.inventoryMovements.branch_id, branchId)))
+    .from(schema.inventoryBalances)
+    .where(and(eq(schema.inventoryBalances.product_id, productId), eq(schema.inventoryBalances.branch_id, branchId)))
     .get();
 
-  return Number(result?.total ?? 0);
+  return Number(result?.quantity ?? 0);
 }
 
 function calculateVariance(expected: number, actual: number) {
@@ -88,8 +88,8 @@ export async function listSnapshots(_env: Env, filters: SnapshotFilters = {}): P
 
   if (filters.branch_id) conditions.push(eq(schema.inventoryDailySnapshots.branch_id, filters.branch_id));
   if (filters.product_id) conditions.push(eq(schema.inventoryDailySnapshots.product_id, filters.product_id));
-  if (filters.date_from) conditions.push(gte(schema.inventoryDailySnapshots.snapshot_date, filters.date_from));
-  if (filters.date_to) conditions.push(lte(schema.inventoryDailySnapshots.snapshot_date, filters.date_to));
+  if (filters.date_from) conditions.push(gte(schema.inventoryDailySnapshots.snapshot_date, filters.date_from.toISOString()));
+  if (filters.date_to) conditions.push(lte(schema.inventoryDailySnapshots.snapshot_date, filters.date_to.toISOString()));
   if (filters.has_variance === true) conditions.push(ne(schema.inventoryDailySnapshots.variance, 0));
 
   const limit = Math.max(1, Math.min(filters.limit ?? 50, 200));
@@ -126,36 +126,68 @@ export async function createMorningSnapshot(_env: Env, input: CreateSnapshotInpu
 
 
 
-  const id = crypto.randomUUID();
+  let id = crypto.randomUUID();
   const now = new Date();
 
   // OPERATIONAL DAY LOGIC:
   // If created at 2 AM (before 7 AM closing), it belongs to the previous business day.
   const operationalDate = new Date(getOperationalDate(now));
 
-  await db.insert(schema.inventoryDailySnapshots).values({
-    id,
-    snapshot_date: operationalDate.toISOString(), // Convert Date to ISO string
-    product_id: input.product_id,
-    branch_id: input.branch_id,
-    morning_count: input.morning_count,
-    shift_handover: input.morning_count,
-    evening_count: input.morning_count,
-    sales_reported: 0,
-    expected_closing: expectedClosing,
-    variance,
-    variance_percentage: variancePercentage,
-    notes: input.notes ?? null,
-    status: 'draft',
-    created_by: input.created_by,
-    created_at: now.toISOString(),
-    updated_at: now.toISOString(),
-  });
+  // Check for existing snapshot first (Manual UPSERT)
+  const existing = await db
+    .select()
+    .from(schema.inventoryDailySnapshots)
+    .where(and(
+      eq(schema.inventoryDailySnapshots.snapshot_date, operationalDate.toISOString()),
+      eq(schema.inventoryDailySnapshots.product_id, input.product_id),
+      eq(schema.inventoryDailySnapshots.branch_id, input.branch_id)
+    ))
+    .get();
+
+  if (existing) {
+    if (existing.status === 'draft') {
+      await db.update(schema.inventoryDailySnapshots)
+        .set({
+          morning_count: input.morning_count,
+          shift_handover: input.morning_count,
+          updated_at: now.toISOString(),
+          notes: input.notes ?? null
+        })
+        .where(eq(schema.inventoryDailySnapshots.id, existing.id))
+        .run();
+    }
+    // Use the existing ID for the final fetch
+    id = existing.id;
+  } else {
+    // Insert new
+    await db.insert(schema.inventoryDailySnapshots).values({
+      id,
+      snapshot_date: operationalDate.toISOString(),
+      product_id: input.product_id,
+      branch_id: input.branch_id,
+      morning_count: input.morning_count,
+      shift_handover: input.morning_count,
+      evening_count: input.morning_count,
+      sales_reported: 0,
+      expected_closing: expectedClosing,
+      variance,
+      variance_percentage: variancePercentage,
+      notes: input.notes ?? null,
+      status: 'draft',
+      created_by: input.created_by,
+      created_at: now.toISOString(),
+      updated_at: now.toISOString(),
+    });
+  }
 
   const created = await db
     .select()
     .from(schema.inventoryDailySnapshots)
-    .where(eq(schema.inventoryDailySnapshots.id, id))
+    .where(and(
+      eq(schema.inventoryDailySnapshots.snapshot_date, operationalDate.toISOString()),
+      eq(schema.inventoryDailySnapshots.product_id, input.product_id),
+      eq(schema.inventoryDailySnapshots.branch_id, input.branch_id)
+    ))
     .get();
 
   if (!created) {
@@ -194,7 +226,7 @@ export async function closeEveningSnapshot(
       variance,
       variance_percentage: variancePercentage,
       notes: notes ?? existing.notes,
-      updated_at: updatedAt,
+      updated_at: updatedAt.toISOString(),
     })
     .where(eq(schema.inventoryDailySnapshots.id, snapshotId))
     .run();
@@ -229,8 +261,8 @@ export async function approveSnapshot(_env: Env, snapshotId: string, approvedBy:
     .set({
       status: 'approved',
       approved_by: approvedBy,
-      approved_at: updatedAt,
-      updated_at: updatedAt,
+      approved_at: updatedAt.toISOString(),
+      updated_at: updatedAt.toISOString(),
     })
     .where(eq(schema.inventoryDailySnapshots.id, snapshotId))
     .run();

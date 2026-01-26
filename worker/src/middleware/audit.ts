@@ -16,7 +16,7 @@ export function auditLog(
   entity_type: string,
   action: 'create' | 'update' | 'delete'
 ) {
-  return function(
+  return function (
     handler: (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => Promise<Response>
   ) {
     return async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>): Promise<Response> => {
@@ -33,13 +33,13 @@ export function auditLog(
             changes.after = responseData.data;
             if (action === 'create') {
               if (responseData.data.id) {
-              entity_id = responseData.data.id;
-            }
+                entity_id = responseData.data.id;
+              }
             }
           }
 
           await auditService.createLog(env, {
-            user_id: request.userId,
+            user_id: request.dbUserId ?? request.userId!,
             action,
             entity_type,
             entity_id,

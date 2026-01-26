@@ -9,6 +9,7 @@ import { Env } from '../types/env';
 import { successResponse, createdResponse, ErrorResponses } from '../utils/response';
 import { AuthenticatedRequest, requirePermission, auditLog, preventApprovedModification } from '../middleware';
 import * as inventoryService from '../services/inventory';
+import { InventoryManager } from '../services/inventory-manager';
 
 /**
  * Validate stock adjustment data
@@ -163,10 +164,26 @@ export function registerInventoryRoutes(router: Router): void {
         return ErrorResponses.badRequest('Invalid inventory movement data');
       }
 
+      let specificMovementType = body.movement_type;
+
+      // Smart mapping: Generic Frontend -> Specific Backend types
+      if (body.movement_type === 'in') {
+        if (body.reference_type === 'purchase') specificMovementType = 'purchase';
+        else if (body.reference_type === 'transfer') specificMovementType = 'transfer_in';
+        else if (body.reference_type === 'return') specificMovementType = 'return';
+        else specificMovementType = 'adjustment';
+      }
+      else if (body.movement_type === 'out') {
+        if (body.reference_type === 'sale') specificMovementType = 'sale';
+        else if (body.reference_type === 'transfer') specificMovementType = 'transfer_out';
+        else if (body.reference_type === 'waste') specificMovementType = 'waste';
+        else specificMovementType = 'adjustment';
+      }
+
       const created = await inventoryService.createMovement(env, {
         product_id: body.product_id,
         branch_id: body.branch_id,
-        movement_type: body.movement_type,
+        movement_type: specificMovementType,
         quantity: Number(body.quantity),
         reference_type: body.reference_type,
         reference_id: body.reference_id,
@@ -267,4 +284,27 @@ export function registerInventoryRoutes(router: Router): void {
       return ErrorResponses.internalError('Failed to fetch branch inventory balances');
     }
   }));
+
+  /**
+   * Batch process inventory movements
+   */
+  router.post('/api/inventory/batch', auditLog('inventory', 'create')(requirePermission('inventory.write')(async (request: AuthenticatedRequest, env: Env) => {
+    try {
+      const body: any = await request.json();
+      if (!body.movements || !Array.isArray(body.movements)) {
+        return ErrorResponses.badRequest('Movements array is required');
+      }
+
+      const result = await InventoryManager.processBatch(body.movements, {
+        eventType: body.type, // delivery, audit, return
+        createdBy: request.userId!,
+        metadata: body.metadata,
+      });
+
+      return successResponse(result);
+    } catch (error) {
+      console.error('Batch inventory error:', error);
+      return ErrorResponses.internalError('Failed to process inventory batch');
+    }
+  })));
 }

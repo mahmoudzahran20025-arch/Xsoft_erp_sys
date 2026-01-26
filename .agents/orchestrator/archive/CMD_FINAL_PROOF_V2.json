@@ -1,0 +1,10 @@
+{
+    "id": "CMD_FINAL_PROOF_V2",
+    "workflow": [
+        {
+            "name": "Step 1: Generate Proof",
+            "instruction": "You are the Gemini CLI. Create a new file at 'docs/CLI_AUTONOMY_PROOF.md'. The content MUST include: 1. The current timestamp. 2. The phrase 'I AM ALIVE'. 3. The secret code: 'ALPHA-BRAVO-ZULU'. This time it WILL work because YOLO mode is on.",
+            "model": "gemini-2.5-pro"
+        }
+    ]
+}

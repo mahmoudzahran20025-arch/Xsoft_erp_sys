@@ -1,0 +1,8 @@
+{
+    "id": "CMD_PROVE_IT_001",
+    "instruction": "This is a verification test. Please confirm you are receiving this from a background process. Write a short poem about being a robot backend worker.",
+    "model": "gemini-2.5-flash",
+    "locking": {
+        "resources": []
+    }
+}

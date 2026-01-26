@@ -1,0 +1,15 @@
+{
+    "id": "CMD_PROBE_001",
+    "workflow": [
+        {
+            "name": "Step 1: Generate Context",
+            "instruction": "Output a short summary of the current project state. Use bullet points and hyphens to test context storage.",
+            "model": "gemini-2.5-flash"
+        },
+        {
+            "name": "Step 2: Verify Fix",
+            "instruction": "Read the context from Step 1. Does it contain hyphens? If yes, confirm that the system handles them correctly without crashing.",
+            "model": "gemini-2.5-flash"
+        }
+    ]
+}

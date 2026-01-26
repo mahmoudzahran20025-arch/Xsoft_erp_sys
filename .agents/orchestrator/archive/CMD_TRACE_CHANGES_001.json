@@ -1,0 +1,20 @@
+{
+    "id": "CMD_TRACE_CHANGES_001",
+    "workflow": [
+        {
+            "name": "Step 1: Identify Recent Changes",
+            "instruction": "Identify the last 10 files modified in the project (use file system timestamps or git log if available). List them.",
+            "model": "gemini-2.5-flash"
+        },
+        {
+            "name": "Step 2: Impact Analysis",
+            "instruction": "For each of the 10 files, analyze its role in the system and potential impact of recent changes. Focus on 'inventory.ts', 'products.ts', and 'schema.ts'.",
+            "model": "gemini-2.5-pro"
+        },
+        {
+            "name": "Step 3: Generate Report",
+            "instruction": "Write a markdown report to 'docs/LAST_10_CHANGES_IMPACT.md'. Include: 1. List of files. 2. Impact Summary. 3. Risk Assessment.",
+            "model": "gemini-2.5-pro"
+        }
+    ]
+}

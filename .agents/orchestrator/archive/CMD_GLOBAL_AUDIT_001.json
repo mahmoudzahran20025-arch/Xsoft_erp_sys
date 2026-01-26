@@ -1,0 +1,21 @@
+{
+    "id": "CMD_GLOBAL_AUDIT_001",
+    "workflow": [
+        {
+            "name": "Step 1: Universal Service Scan",
+            "instruction": "Read 'worker/src/db/schema.ts' and all files in 'worker/src/services/'. Compare every service function (create, update, get, list) against the database columns. 1. Identify any missing NOT NULL fields. 2. Identify any invalid enum values in logic. 3. Look for orphaned tables (tables in schema with no service yet).",
+            "model": "gemini-2.5-pro"
+        },
+        {
+            "name": "Step 2: Technical Debt & Risk Report",
+            "instruction": "Based on the scan, assess the current 'Services Foundation'. Is it ready for Scale? Are the Clerk sync logic and Branch constraints robust? Give a grade (A-F) and list any 'Hidden Risks' you found.",
+            "model": "gemini-2.5-pro"
+        }
+    ],
+    "locking": {
+        "resources": [
+            "worker/src/services/",
+            "worker/src/db/schema.ts"
+        ]
+    }
+}

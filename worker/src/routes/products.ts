@@ -56,9 +56,15 @@ function validateProductData(data: any): { valid: boolean; errors?: Record<strin
     errors.reorder_point = 'Reorder point must be a non-negative number';
   }
 
-  // Validate active (if provided)
+  // Validate active/status
   if (data.active !== undefined && typeof data.active !== 'boolean') {
     errors.active = 'Active must be a boolean';
+  }
+
+  if (data.status !== undefined) {
+    if (!['active', 'inactive'].includes(data.status)) {
+      errors.status = 'Status must be active or inactive';
+    }
   }
 
   if (Object.keys(errors).length > 0) {
@@ -104,9 +110,22 @@ function sanitizeProductData(data: any): any {
 
   if (data.active !== undefined) {
     sanitized.active = Boolean(data.active);
+  } else if (data.status !== undefined) {
+    // Transform status enum to active boolean
+    sanitized.active = data.status === 'active';
   }
 
   return sanitized;
+}
+
+/**
+ * Transform product for response (map active -> status)
+ */
+function transformProductResponse(product: any): any {
+  return {
+    ...product,
+    status: product.active ? 'active' : 'inactive',
+  };
 }
 
 /**
@@ -123,7 +142,8 @@ export function registerProductRoutes(router: Router): void {
         return ErrorResponses.badRequest('Invalid pagination parameters');
       }
       const result = await productService.list(env, { page, limit, categoryId });
-      return successResponse(result.data, result.meta);
+      const transformedData = result.data.map(transformProductResponse);
+      return successResponse(transformedData, result.meta);
     } catch (error) {
       console.error('Error listing products:', error);
       return ErrorResponses.databaseError('Failed to list products');
@@ -136,7 +156,7 @@ export function registerProductRoutes(router: Router): void {
       if (!product) {
         return ErrorResponses.notFound('Product');
       }
-      return successResponse(product);
+      return successResponse(transformProductResponse(product));
     } catch (error) {
       console.error('Error getting product:', error);
       return ErrorResponses.databaseError('Failed to get product');
@@ -207,6 +227,42 @@ export function registerProductRoutes(router: Router): void {
           }
         })
       )
+    )
+  );
+
+  // Stock update endpoint
+  router.post(
+    '/api/products/:id/stock',
+    requirePermission('products.write')(
+      auditLog('product', 'update')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
+        try {
+          const body: any = await request.json();
+
+          // Validate input
+          if (typeof body.quantity !== 'number' || body.quantity <= 0) {
+            return ErrorResponses.badRequest('Quantity must be a positive number');
+          }
+          if (!['add', 'subtract'].includes(body.type)) {
+            return ErrorResponses.badRequest('Type must be "add" or "subtract"');
+          }
+
+          const product = await productService.updateStock(
+            env,
+            params!.id,
+            body.quantity,
+            body.type,
+            body.reason
+          );
+
+          return successResponse(product);
+        } catch (error) {
+          console.error('Error updating product stock:', error);
+          if (error instanceof Error && error.message === 'Product not found') {
+            return ErrorResponses.notFound('Product');
+          }
+          return ErrorResponses.databaseError('Failed to update product stock');
+        }
+      })
     )
   );
 }

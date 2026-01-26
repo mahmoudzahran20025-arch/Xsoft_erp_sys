@@ -21,6 +21,10 @@ export function registerAuditRoutes(router: Router): void {
       try {
         const body: any = await request.json();
 
+        if (!body.action || !body.entity_type || !body.entity_id) {
+          return ErrorResponses.badRequest('Missing required audit fields');
+        }
+
         await auditService.createLog(env, {
           user_id: request.userId || 'system',
           action: body.action,

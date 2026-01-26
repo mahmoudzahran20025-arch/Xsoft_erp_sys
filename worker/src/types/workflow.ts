@@ -13,6 +13,7 @@ export enum WorkflowStatus {
   SUBMITTED = 'submitted',
   APPROVED = 'approved',
   REJECTED = 'rejected',
+  POSTED = 'posted',
 }
 
 /**
@@ -21,7 +22,8 @@ export enum WorkflowStatus {
 export const validTransitions: Record<WorkflowStatus, WorkflowStatus[]> = {
   [WorkflowStatus.DRAFT]: [WorkflowStatus.SUBMITTED],
   [WorkflowStatus.SUBMITTED]: [WorkflowStatus.APPROVED, WorkflowStatus.REJECTED],
-  [WorkflowStatus.APPROVED]: [], // Terminal state
+  [WorkflowStatus.APPROVED]: [WorkflowStatus.POSTED, WorkflowStatus.REJECTED], // Can be posted or rejected if found late
+  [WorkflowStatus.POSTED]: [], // Terminal state
   [WorkflowStatus.REJECTED]: [WorkflowStatus.DRAFT], // Can be reset to draft
 };
 

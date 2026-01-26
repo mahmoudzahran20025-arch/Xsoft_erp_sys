@@ -26,8 +26,12 @@ function parseSnapshotFilters(body: any): snapshotService.SnapshotFilters {
 export function registerSnapshotRoutes(router: Router): void {
   router.post('/api/snapshots', requirePermission('inventory.read')(async (request: AuthenticatedRequest, env: Env) => {
     try {
-      const body: any = await request.json();
+      const body: any = await request.json(); // Wait, GET request usage of body is non-standard? 
+      // The router definition at line 27 says `router.post('/api/snapshots', ...)` 
+      // But `listSnapshots` is typically a POST with filters body in this architecture?
+      // Yes, line 27 is `router.post('/api/snapshots')`.
       const filters = parseSnapshotFilters(body);
+      console.log('[DEBUG] List Snapshots Filters:', filters);
       const snapshots = await snapshotService.listSnapshots(env, filters);
       return successResponse(snapshots);
     } catch (error) {
@@ -63,7 +67,7 @@ export function registerSnapshotRoutes(router: Router): void {
             product_id: body.product_id,
             morning_count: Number(body.morning_count),
             notes: body.notes,
-            created_by: request.userId!,
+            created_by: request.dbUserId ?? request.userId!,
           });
           return createdResponse(created);
         } catch (error) {
@@ -150,6 +154,13 @@ export function registerSnapshotRoutes(router: Router): void {
       auditLog('inventory_snapshot', 'create')(async (request: AuthenticatedRequest, env: Env) => {
         try {
           const body: any = await request.json();
+          console.log('[DEBUG] Bulk Snapshots Request:', {
+            clerkId: request.userId,
+            dbUserId: request.dbUserId,
+            firstProduct: body.snapshots?.[0]?.product_id,
+            firstBranch: body.snapshots?.[0]?.branch_id
+          });
+
           const snapshots = Array.isArray(body?.snapshots) ? body.snapshots : [];
           if (!snapshots.length) {
             return ErrorResponses.badRequest('Snapshots are required');
@@ -161,13 +172,15 @@ export function registerSnapshotRoutes(router: Router): void {
               product_id: snapshot.product_id,
               morning_count: Number(snapshot.morning_count),
               notes: snapshot.notes,
-              created_by: request.userId!,
+              created_by: request.dbUserId ?? request.userId!,
             }))
           );
           return createdResponse(created);
         } catch (error) {
           console.error('Error creating bulk snapshots:', error);
-          return ErrorResponses.databaseError('Failed to create bulk snapshots');
+          return ErrorResponses.databaseError(
+            `Failed to create bulk snapshots: ${error instanceof Error ? error.message : String(error)}`
+          );
         }
       })
     )

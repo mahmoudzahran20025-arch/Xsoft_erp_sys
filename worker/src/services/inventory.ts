@@ -4,10 +4,11 @@
  * Business logic for inventory operations
  */
 
-import { eq, and, sum, desc, gte, lte, count } from 'drizzle-orm';
+import { eq, and, desc, gte, lte, count } from 'drizzle-orm';
 import { getDatabase, schema } from '../db';
 import { Env } from '../types/env';
-import type { InventoryMovement, NewInventoryMovement } from '../db/schema';
+import type { InventoryMovement } from '../db/schema';
+import { InventoryManager } from './inventory-manager';
 
 /**
  * Inventory item with current balance
@@ -106,13 +107,13 @@ export interface InventoryStats {
 }
 
 /**
- * List inventory items for a branch
+ * List inventory items for a branch - Optimized for O(1) lookup
  */
 export async function list(_env: Env, branchId: string): Promise<InventoryItem[]> {
   const db = getDatabase();
 
-  // Get all active products
-  const allProducts = await db
+  // 1. Get all active products
+  const products = await db
     .select({
       id: schema.products.id,
       code: schema.products.code,
@@ -127,192 +128,89 @@ export async function list(_env: Env, branchId: string): Promise<InventoryItem[]
     .where(eq(schema.products.active, true))
     .all();
 
-  // Get movements for this branch
-  const movements = await db
-    .select({
-      product_id: schema.inventoryMovements.product_id,
-      total: sum(schema.inventoryMovements.quantity),
-      last_movement: schema.inventoryMovements.created_at,
-    })
-    .from(schema.inventoryMovements)
-    .where(eq(schema.inventoryMovements.branch_id, branchId))
-    .groupBy(schema.inventoryMovements.product_id)
+  // 2. Get snapshotted balances for this branch
+  const balances = await db
+    .select()
+    .from(schema.inventoryBalances)
+    .where(eq(schema.inventoryBalances.branch_id, branchId))
     .all();
 
-  // Create a map of product balances
-  const balanceMap = new Map(
-    movements.map((m) => [m.product_id, {
-      balance: Number(m.total ?? 0),
-      last_movement: m.last_movement,
-    }])
-  );
+  const balanceMap = new Map(balances.map(b => [b.product_id, b]));
 
-  // Combine products with their balances
-  const inventory: InventoryItem[] = allProducts.map((product) => {
-    const balanceInfo = balanceMap.get(product.id) || {
-      balance: 0,
-      last_movement: null,
-    };
+  // 3. Combine
+  return products.map(product => {
+    const balance = balanceMap.get(product.id);
+    const currentQty = Number(balance?.quantity ?? 0);
 
     return {
       ...product,
-      current_balance: balanceInfo.balance,
-      last_movement_at: balanceInfo.last_movement,
-      is_low_stock: balanceInfo.balance < (product.reorder_point || 0),
+      current_balance: currentQty,
+      last_movement_at: balance?.last_updated_at ? new Date(balance.last_updated_at) : null,
+      is_low_stock: currentQty < (product.reorder_point || 0),
     };
   });
-
-  return inventory;
 }
 
 /**
- * Get inventory details for a specific product at a branch
+ * Get inventory details for a specific product at a branch - Optimized
  */
 export async function get(_env: Env, productId: string, branchId: string): Promise<InventoryItem | null> {
   const db = getDatabase();
 
   // Get product details
   const products = await db
-    .select({
-      id: schema.products.id,
-      code: schema.products.code,
-      name: schema.products.name,
-      unit: schema.products.unit,
-      cost_price: schema.products.cost_price,
-      selling_price: schema.products.selling_price,
-      reorder_point: schema.products.reorder_point,
-      category_id: schema.products.category_id,
-    })
+    .select()
     .from(schema.products)
-    .where(and(
-      eq(schema.products.id, productId),
-      eq(schema.products.active, true)
-    ))
+    .where(and(eq(schema.products.id, productId), eq(schema.products.active, true)))
     .limit(1)
     .all();
 
-  if (products.length === 0) {
-    return null;
-  }
-
+  if (products.length === 0) return null;
   const product = products[0];
 
-  // Get current balance
-  const result = await db
-    .select({
-      total: sum(schema.inventoryMovements.quantity),
-    })
-    .from(schema.inventoryMovements)
-    .where(
-      and(
-        eq(schema.inventoryMovements.product_id, productId),
-        eq(schema.inventoryMovements.branch_id, branchId)
-      )
-    )
+  // Get snapshotted balance
+  const balance = await db
+    .select()
+    .from(schema.inventoryBalances)
+    .where(and(eq(schema.inventoryBalances.product_id, productId), eq(schema.inventoryBalances.branch_id, branchId)))
     .get();
 
-  const balance = Number(result?.total ?? 0);
-
-  // Get last movement date
-  const lastMovement = await db
-    .select({
-      created_at: schema.inventoryMovements.created_at,
-    })
-    .from(schema.inventoryMovements)
-    .where(
-      and(
-        eq(schema.inventoryMovements.product_id, productId),
-        eq(schema.inventoryMovements.branch_id, branchId)
-      )
-    )
-    .orderBy(desc(schema.inventoryMovements.created_at))
-    .limit(1)
-    .get();
+  const currentQty = Number(balance?.quantity ?? 0);
 
   return {
     ...product,
-    current_balance: balance,
-    last_movement_at: lastMovement?.created_at || null,
-    is_low_stock: balance < (product.reorder_point || 0),
+    current_balance: currentQty,
+    last_movement_at: balance?.last_updated_at ? new Date(balance.last_updated_at) : null,
+    is_low_stock: currentQty < (product.reorder_point || 0),
   };
 }
 
 /**
- * Adjust stock levels (create an adjustment movement)
+ * Adjust stock levels (create an adjustment movement) - Refactored to use InventoryManager
  */
 export async function adjust(_env: Env, input: StockAdjustmentInput): Promise<InventoryMovement> {
+  const result = await InventoryManager.processBatch(
+    [
+      {
+        product_id: input.product_id,
+        branch_id: input.branch_id,
+        movement_type: 'adjustment',
+        quantity: input.quantity,
+        notes: input.notes || null,
+        created_by: input.created_by,
+      },
+    ],
+    { eventType: 'audit', createdBy: input.created_by }
+  );
+
   const db = getDatabase();
-
-  // Validate quantity is not zero
-  if (input.quantity === 0) {
-    throw new Error('Quantity cannot be zero');
-  }
-
-  // Verify product exists
-  const products = await db
-    .select()
-    .from(schema.products)
-    .where(eq(schema.products.id, input.product_id))
-    .limit(1)
-    .all();
-
-  if (products.length === 0) {
-    throw new Error('Product not found');
-  }
-
-  // Verify branch exists
-  const branches = await db
-    .select()
-    .from(schema.branches)
-    .where(eq(schema.branches.id, input.branch_id))
-    .limit(1)
-    .all();
-
-  if (branches.length === 0) {
-    throw new Error('Branch not found');
-  }
-
-  // Verify user exists
-  const users = await db
-    .select()
-    .from(schema.users)
-    .where(eq(schema.users.id, input.created_by))
-    .limit(1)
-    .all();
-
-  if (users.length === 0) {
-    throw new Error('User not found');
-  }
-
-  // Create the adjustment movement
-  const id = crypto.randomUUID();
-  const newMovement: NewInventoryMovement = {
-    id,
-    product_id: input.product_id,
-    branch_id: input.branch_id,
-    movement_type: 'adjustment',
-    quantity: input.quantity,
-    reference_type: null,
-    reference_id: null,
-    created_by: input.created_by,
-    notes: input.notes || null,
-    created_at: new Date(),
-  };
-
-  await db.insert(schema.inventoryMovements).values(newMovement).run();
-
-  // Return the created movement
   const created = await db
     .select()
     .from(schema.inventoryMovements)
-    .where(eq(schema.inventoryMovements.id, id))
-    .limit(1)
+    .where(eq(schema.inventoryMovements.id, result.movements[0]))
     .get();
 
-  if (!created) {
-    throw new Error('Failed to create inventory movement');
-  }
-
+  if (!created) throw new Error('Failed to retrieve created movement');
   return created;
 }
 
@@ -360,23 +258,26 @@ export async function getMovements(
     .limit(limit)
     .all();
 
-  return movements;
+  return movements.map(m => ({
+    ...m,
+    created_at: new Date(m.created_at)
+  }));
 }
 
 /**
- * Get inventory balances for a branch
+ * Get inventory balances for a branch - Optimized
  */
 export async function getBranchInventoryBalances(_env: Env, branchId: string) {
   const db = getDatabase();
 
   const balances = await db
     .select({
-      product_id: schema.inventoryMovements.product_id,
-      current_balance: sum(schema.inventoryMovements.quantity),
+      product_id: schema.inventoryBalances.product_id,
+      current_balance: schema.inventoryBalances.quantity,
+      last_updated_at: schema.inventoryBalances.last_updated_at,
     })
-    .from(schema.inventoryMovements)
-    .where(eq(schema.inventoryMovements.branch_id, branchId))
-    .groupBy(schema.inventoryMovements.product_id)
+    .from(schema.inventoryBalances)
+    .where(eq(schema.inventoryBalances.branch_id, branchId))
     .all();
 
   const products = await db
@@ -390,19 +291,19 @@ export async function getBranchInventoryBalances(_env: Env, branchId: string) {
     .where(eq(schema.products.active, true))
     .all();
 
-  const productMap = new Map(products.map((product) => [product.id, product]));
+  const productMap = new Map(products.map((p) => [p.id, p]));
 
-  const data: BranchInventoryBalance[] = balances.map((balance) => {
-    const product = productMap.get(balance.product_id);
-    const currentBalance = Number(balance.current_balance ?? 0);
+  const data: BranchInventoryBalance[] = balances.map((b) => {
+    const p = productMap.get(b.product_id);
+    const qty = Number(b.current_balance ?? 0);
 
     return {
-      product_id: balance.product_id,
-      product_name: product?.name ?? 'Unknown',
-      unit: product?.unit ?? '',
-      reorder_point: product?.reorder_point ?? null,
-      current_balance: currentBalance,
-      is_low_stock: currentBalance < (product?.reorder_point ?? 0),
+      product_id: b.product_id,
+      product_name: p?.name ?? 'Unknown',
+      unit: p?.unit ?? '',
+      reorder_point: p?.reorder_point ?? null,
+      current_balance: qty,
+      is_low_stock: qty < (p?.reorder_point ?? 0),
     };
   });
 
@@ -410,75 +311,33 @@ export async function getBranchInventoryBalances(_env: Env, branchId: string) {
 }
 
 /**
- * Create inventory movement
+ * Create inventory movement - Refactored to use InventoryManager
  */
 export async function createMovement(_env: Env, input: InventoryMovementInput): Promise<InventoryMovement> {
+  const result = await InventoryManager.processBatch(
+    [
+      {
+        product_id: input.product_id,
+        branch_id: input.branch_id,
+        movement_type: input.movement_type as any,
+        quantity: input.quantity,
+        reference_type: input.reference_type ?? null,
+        reference_id: input.reference_id ?? null,
+        created_by: input.created_by,
+        notes: input.notes ?? null,
+      },
+    ],
+    { createdBy: input.created_by }
+  );
+
   const db = getDatabase();
-
-  if (input.quantity === 0) {
-    throw new Error('Quantity cannot be zero');
-  }
-
-  const products = await db
-    .select()
-    .from(schema.products)
-    .where(eq(schema.products.id, input.product_id))
-    .limit(1)
-    .all();
-
-  if (products.length === 0) {
-    throw new Error('Product not found');
-  }
-
-  const branches = await db
-    .select()
-    .from(schema.branches)
-    .where(eq(schema.branches.id, input.branch_id))
-    .limit(1)
-    .all();
-
-  if (branches.length === 0) {
-    throw new Error('Branch not found');
-  }
-
-  const users = await db
-    .select()
-    .from(schema.users)
-    .where(eq(schema.users.id, input.created_by))
-    .limit(1)
-    .all();
-
-  if (users.length === 0) {
-    throw new Error('User not found');
-  }
-
-  const id = crypto.randomUUID();
-  const newMovement: NewInventoryMovement = {
-    id,
-    product_id: input.product_id,
-    branch_id: input.branch_id,
-    movement_type: input.movement_type as NewInventoryMovement['movement_type'],
-    quantity: input.quantity,
-    reference_type: input.reference_type ?? null,
-    reference_id: input.reference_id ?? null,
-    created_by: input.created_by,
-    notes: input.notes ?? null,
-    created_at: new Date(),
-  };
-
-  await db.insert(schema.inventoryMovements).values(newMovement).run();
-
   const created = await db
     .select()
     .from(schema.inventoryMovements)
-    .where(eq(schema.inventoryMovements.id, id))
-    .limit(1)
+    .where(eq(schema.inventoryMovements.id, result.movements[0]))
     .get();
 
-  if (!created) {
-    throw new Error('Failed to create inventory movement');
-  }
-
+  if (!created) throw new Error('Failed to retrieve created movement');
   return created;
 }
 
@@ -492,14 +351,15 @@ export async function listMovements(_env: Env, filters: MovementFilters = {}): P
   if (filters.product_id) conditions.push(eq(schema.inventoryMovements.product_id, filters.product_id));
   if (filters.branch_id) conditions.push(eq(schema.inventoryMovements.branch_id, filters.branch_id));
   if (filters.movement_type) conditions.push(eq(schema.inventoryMovements.movement_type, filters.movement_type as any));
-  if (filters.date_from) conditions.push(gte(schema.inventoryMovements.created_at, filters.date_from));
-  if (filters.date_to) conditions.push(lte(schema.inventoryMovements.created_at, filters.date_to));
+  if (filters.date_from) conditions.push(gte(schema.inventoryMovements.created_at, filters.date_from.toISOString()));
+  if (filters.date_to) conditions.push(lte(schema.inventoryMovements.created_at, filters.date_to.toISOString()));
 
   const limit = Math.max(1, Math.min(filters.limit ?? 50, 200));
   const page = Math.max(1, filters.page ?? 1);
   const offset = (page - 1) * limit;
 
-  return db
+  // T004 Fix: Assign to variable to map Date properly
+  const result = await db
     .select({
       id: schema.inventoryMovements.id,
       product_id: schema.inventoryMovements.product_id,
@@ -519,11 +379,14 @@ export async function listMovements(_env: Env, filters: MovementFilters = {}): P
     .leftJoin(schema.users, eq(schema.inventoryMovements.created_by, schema.users.id))
     .leftJoin(schema.branches, eq(schema.inventoryMovements.branch_id, schema.branches.id))
     .leftJoin(schema.products, eq(schema.inventoryMovements.product_id, schema.products.id))
-    .where(conditions.length ? and(...conditions) : undefined)
-    .orderBy(desc(schema.inventoryMovements.created_at))
     .limit(limit)
     .offset(offset)
     .all();
+
+  return result.map(r => ({
+    ...r,
+    created_at: new Date(r.created_at)
+  }));
 }
 
 /**
@@ -614,32 +477,32 @@ export async function getCurrentInventory(_env: Env, filters: CurrentInventoryFi
 }
 
 /**
- * Get inventory statistics
+ * Get inventory statistics - Optimized
  */
 export async function getInventoryStats(_env: Env, branchId?: string): Promise<InventoryStats> {
   const db = getDatabase();
 
+  // 1. Total active products
   const totalProductsResult = await db
     .select({ count: count() })
     .from(schema.products)
     .where(eq(schema.products.active, true))
     .get();
 
-  const total_products = Number(totalProductsResult?.count ?? 0);
-
-  const balanceConditions = [] as any[];
-  if (branchId) balanceConditions.push(eq(schema.inventoryMovements.branch_id, branchId));
+  // 2. Aggregate from inventory_balances
+  const conditions = [] as any[];
+  if (branchId) conditions.push(eq(schema.inventoryBalances.branch_id, branchId));
 
   const balances = await db
     .select({
-      product_id: schema.inventoryMovements.product_id,
-      balance: sum(schema.inventoryMovements.quantity),
+      product_id: schema.inventoryBalances.product_id,
+      quantity: schema.inventoryBalances.quantity,
     })
-    .from(schema.inventoryMovements)
-    .where(balanceConditions.length ? and(...balanceConditions) : undefined)
-    .groupBy(schema.inventoryMovements.product_id)
+    .from(schema.inventoryBalances)
+    .where(conditions.length ? and(...conditions) : undefined)
     .all();
 
+  // 3. Get products metadata for thresholds/values
   const products = await db
     .select({
       id: schema.products.id,
@@ -650,37 +513,31 @@ export async function getInventoryStats(_env: Env, branchId?: string): Promise<I
     .where(eq(schema.products.active, true))
     .all();
 
-  const productMap = new Map(products.map((product) => [product.id, product]));
+  const productMap = new Map(products.map((p) => [p.id, p]));
 
   let low_stock_products = 0;
   let out_of_stock_products = 0;
   let total_inventory_value = 0;
 
-  for (const balance of balances) {
-    const product = productMap.get(balance.product_id);
-    if (!product) continue;
-    const qty = Number(balance.balance ?? 0);
-    const reorder = Number(product.reorder_point ?? 0);
-    if (qty === 0) {
-      out_of_stock_products++;
-    } else if (qty < reorder) {
-      low_stock_products++;
-    }
-    total_inventory_value += qty * Number(product.cost_price ?? 0);
-  }
+  balances.forEach((b) => {
+    const p = productMap.get(b.product_id);
+    if (!p) return;
+    const qty = Number(b.quantity ?? 0);
+    const reorder = Number(p.reorder_point ?? 0);
 
-  const branchesCountResult = await db
-    .select({ count: count() })
-    .from(schema.branches)
-    .get();
+    if (qty === 0) out_of_stock_products++;
+    else if (qty < reorder) low_stock_products++;
 
-  const branches_count = Number(branchesCountResult?.count ?? 0);
+    total_inventory_value += qty * Number(p.cost_price ?? 0);
+  });
+
+  const branchesCountResult = await db.select({ count: count() }).from(schema.branches).get();
 
   return {
-    total_products,
+    total_products: Number(totalProductsResult?.count ?? 0),
     low_stock_products,
     out_of_stock_products,
     total_inventory_value,
-    branches_count,
+    branches_count: Number(branchesCountResult?.count ?? 0),
   };
 }

@@ -1,0 +1,32 @@
+{
+    "id": "CMD_COMPREHENSIVE_AUDIT_001",
+    "workflow": [
+        {
+            "name": "Step 1: Service Layer Deep Scan",
+            "instruction": "Read ALL files in 'worker/src/services/'. For each service, identify: 1. Exported functions and their signatures. 2. Validation logic (presence or absence). 3. Error handling patterns. 4. Dead code or unused imports. Return a structured summary.",
+            "model": "gemini-2.5-pro"
+        },
+        {
+            "name": "Step 2: Schema Compliance Check",
+            "instruction": "Compare the service functions from Step 1 against 'worker/src/db/schema.ts'. Identify: 1. Type mismatches. 2. Missing NOT NULL validations. 3. Orphaned tables (no service). 4. Duplicate implementations.",
+            "model": "gemini-2.5-pro"
+        },
+        {
+            "name": "Step 3: Frontend Integration Check",
+            "instruction": "Scan 'app/' directory. Identify: 1. API routes status (deprecated?). 2. Components that may call backend services. 3. Any hardcoded data that should come from services. 4. Frontend-backend alignment issues.",
+            "model": "gemini-2.5-flash"
+        },
+        {
+            "name": "Step 4: Final Health Report",
+            "instruction": "Based on Steps 1-3, generate a comprehensive health report with: 1. Overall Grade (A-F). 2. Top 5 Critical Issues. 3. Top 5 Improvements. 4. Recommended Next Actions. Format as markdown suitable for documentation.",
+            "model": "gemini-2.5-pro"
+        }
+    ],
+    "locking": {
+        "resources": [
+            "worker/src/services/",
+            "worker/src/db/schema.ts",
+            "app/"
+        ]
+    }
+}

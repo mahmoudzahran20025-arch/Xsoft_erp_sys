@@ -208,6 +208,71 @@ export class DocumentsRepository {
         const result = await this.executor.batch(statements);
         return result.success;
     }
+
+    /**
+     * Find documents with filters
+     */
+    async find(filters: {
+        branch_id?: string;
+        document_type?: string;
+        status?: string;
+        limit?: number;
+        offset?: number;
+    } = {}): Promise<{ documents: Document[], total: number }> {
+        const conditions: string[] = [];
+        const params: any[] = [];
+
+        if (filters.branch_id) {
+            conditions.push('branch_id = ?');
+            params.push(filters.branch_id);
+        }
+        if (filters.document_type) {
+            conditions.push('document_type = ?');
+            params.push(filters.document_type);
+        }
+        if (filters.status) {
+            conditions.push('status = ?');
+            params.push(filters.status);
+        }
+
+        const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+        // Get total count
+        const countResult = await this.executor.queryOne<{ count: number }>(
+            `SELECT COUNT(*) as count FROM documents ${whereClause}`,
+            params
+        );
+        const total = countResult?.count || 0;
+
+        // Get documents
+        const limit = filters.limit || 50;
+        const offset = filters.offset || 0;
+
+        const { rows: documents } = await this.executor.query<Document>(
+            `SELECT * FROM documents ${whereClause} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+            [...params, limit, offset]
+        );
+
+        return { documents, total };
+    }
+
+    /**
+     * Update document status
+     */
+    async updateStatus(
+        id: string,
+        status: string,
+        userId: string,
+        timestamp: string
+    ): Promise<boolean> {
+        // Build dynamic update based on status transition if needed
+        // For now, simple update
+        const result = await this.executor.execute(
+            `UPDATE documents SET status = ?, updated_at = ? WHERE id = ?`,
+            [status, timestamp, id]
+        );
+        return result.success;
+    }
 }
 
 let instance: DocumentsRepository | null = null;

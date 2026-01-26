@@ -1,36 +1,25 @@
 /**
- * Authentication Constants
+ * Auth Constants
  * 
- * Re-exports from shared auth module for backward compatibility.
- * DEPRECATED: Import directly from '@/shared/auth' instead.
+ * Central source of truth for Roles and Permissions.
+ * Based on the Database Schema Audit.
  */
 
-// Re-export everything from shared auth module
-export {
-  type UserRole,
-  ALL_ROLES,
-  ROLE_HIERARCHY,
-  ROLE_DISPLAY_NAMES,
-  isValidRole,
-  getRoleHierarchy,
-  canManageRole,
-  getRoleDisplayName,
-  PERMISSIONS,
-  type Permission,
-  ALL_PERMISSIONS,
-  PERMISSION_GROUPS,
-  isValidPermission,
-  ROLE_PERMISSIONS,
-  getRolePermissions,
-  hasPermission,
-  hasAllPermissions,
-  hasAnyPermission,
-  type BranchAccess,
-  type AuthUser,
-  type AuthContextData,
-  type AuthMeResponse,
-  MULTI_BRANCH_ROLES,
-  SINGLE_BRANCH_ROLES,
-  isMultiBranchRole,
-  isSingleBranchRole,
-} from '@/shared/auth'
+export const USER_ROLES = [
+  'Admin',
+  'Manager',
+  'OperationsManager',
+  'FinanceManager',
+  'HRManager',
+  'Cashier',
+  'Staff'
+] as const;
+
+export type UserRole = (typeof USER_ROLES)[number];
+
+/**
+ * Validate if a string is a valid UserRole
+ */
+export function isValidRole(role: string): role is UserRole {
+  return USER_ROLES.includes(role as UserRole);
+}

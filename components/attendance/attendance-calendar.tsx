@@ -13,7 +13,7 @@ interface AttendanceCalendarProps {
 }
 
 export function AttendanceCalendar({
-  attendanceRecords,
+  attendanceRecords = [],
   onDateSelect,
 }: AttendanceCalendarProps) {
   const [currentMonth, setCurrentMonth] = useState(new Date())

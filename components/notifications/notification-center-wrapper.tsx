@@ -25,7 +25,7 @@ export function NotificationCenterWrapper() {
 
     const fetchNotifications = async () => {
       const result = await getUserNotifications(user.id)
-      if (result.success && result.data) {
+      if (result && result.success && result.data) {
         setNotifications(result.data as Notification[])
       }
       setLoading(false)

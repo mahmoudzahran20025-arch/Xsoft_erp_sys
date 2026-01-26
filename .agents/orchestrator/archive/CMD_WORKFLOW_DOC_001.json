@@ -1,0 +1,20 @@
+{
+    "id": "CMD_WORKFLOW_DOC_001",
+    "workflow": [
+        {
+            "name": "Step 1: Technical Analysis",
+            "instruction": "Analyze 'worker/src/db/schema.ts'. List ONLY the table names and their primary keys in a simple list format.",
+            "model": "gemini-2.5-pro"
+        },
+        {
+            "name": "Step 2: Executive Summary",
+            "instruction": "Using the list from the previous step, write a 1-paragraph high-level summary of the database architecture for a non-technical stakeholder. Do NOT list the tables again, just summarize the domains (e.g., Sales, HR, Inventory).",
+            "model": "gemini-2.5-flash"
+        }
+    ],
+    "locking": {
+        "resources": [
+            "worker/src/db/schema.ts"
+        ]
+    }
+}

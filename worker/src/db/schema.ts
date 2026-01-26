@@ -1,6 +1,8 @@
 /**
  * Database Schema
  * 
+ * @context-tracked: This file is monitored by the Orchestration System
+ * 
  * Reused from main application database schema
  * This ensures consistency between the Worker API and the main application
  */
@@ -128,6 +130,11 @@ export const inventoryMovements = sqliteTable(
       .notNull()
       .references(() => users.id),
     notes: text('notes'),
+    running_balance: real('running_balance'),
+    cost_impact: real('cost_impact'),
+    event_group_id: text('event_group_id').references(() => eventGroups.id),
+    date_bucket_day: text('date_bucket_day'),
+    date_bucket_month: text('date_bucket_month'),
     created_at: text('created_at')
       .notNull()
       .$defaultFn(() => new Date().toISOString()),
@@ -137,7 +144,10 @@ export const inventoryMovements = sqliteTable(
       table.product_id,
       table.branch_id
     ),
+    eventGroupIdx: index('idx_inventory_movements_event_group').on(table.event_group_id),
     createdAtIdx: index('idx_inventory_movements_created_at').on(table.created_at),
+    productIdIdx: index('idx_inventory_movements_product_id').on(table.product_id),
+    branchIdIdx: index('idx_inventory_movements_branch_id').on(table.branch_id),
   })
 )
 
@@ -161,6 +171,11 @@ export const shifts = sqliteTable('shifts', {
   closing_balance: real('closing_balance'),
   notes: text('notes'),
   operational_date: text('operational_date'),
+  total_sales: real('total_sales').notNull().default(0),
+  total_expenses: real('total_expenses').notNull().default(0),
+  net_cash: real('net_cash').notNull().default(0),
+  date_bucket_day: text('date_bucket_day'),
+  date_bucket_month: text('date_bucket_month'),
   created_at: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
   updated_at: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
 })
@@ -250,6 +265,9 @@ export const inventoryDailySnapshots = sqliteTable(
     expected_closing: real('expected_closing').notNull(),
     variance: real('variance').notNull(),
     variance_percentage: real('variance_percentage').notNull(),
+    actual_closing: real('actual_closing'),
+    date_bucket_day: text('date_bucket_day'),
+    date_bucket_month: text('date_bucket_month'),
     notes: text('notes'),
     status: text('status', { enum: ['draft', 'approved', 'locked'] })
       .notNull()
@@ -332,6 +350,49 @@ export const documentItems = sqliteTable('document_items', {
   total_price: real('total_price').notNull(),
   notes: text('notes'),
 })
+
+/**
+ * Inventory Balances table - Snapshotted real-time balance
+ */
+export const inventoryBalances = sqliteTable(
+  'inventory_balances',
+  {
+    branch_id: text('branch_id')
+      .notNull()
+      .references(() => branches.id),
+    product_id: text('product_id')
+      .notNull()
+      .references(() => products.id),
+    quantity: real('quantity').notNull().default(0),
+    last_transaction_id: text('last_transaction_id'),
+    last_updated_at: text('last_updated_at')
+      .notNull()
+      .$defaultFn(() => new Date().toISOString()),
+    version: integer('version').notNull().default(1),
+  },
+  (table) => ({
+    pk: index('idx_inventory_balances_pk').on(table.branch_id, table.product_id),
+  })
+)
+
+/**
+ * Event Groups table - For grouping related inventory operations
+ */
+export const eventGroups = sqliteTable('event_groups', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  type: text('type', { enum: ['delivery', 'audit', 'shift_closure', 'return'] }).notNull(),
+  status: text('status', { enum: ['pending', 'processing', 'completed', 'failed'] })
+    .notNull()
+    .default('pending'),
+  metadata: text('metadata'), // JSON string
+  created_by: text('created_by')
+    .notNull()
+    .references(() => users.id),
+  created_at: text('created_at')
+    .notNull()
+    .$defaultFn(() => new Date().toISOString()),
+})
+
 
 // ============================================================================
 // MANAGEMENT TABLES
@@ -696,6 +757,12 @@ export type NewDocument = typeof documents.$inferInsert
 
 export type DocumentItem = typeof documentItems.$inferSelect
 export type NewDocumentItem = typeof documentItems.$inferInsert
+
+export type InventoryBalance = typeof inventoryBalances.$inferSelect
+export type NewInventoryBalance = typeof inventoryBalances.$inferInsert
+
+export type EventGroup = typeof eventGroups.$inferSelect
+export type NewEventGroup = typeof eventGroups.$inferInsert
 
 /**
  * Payroll Runs table

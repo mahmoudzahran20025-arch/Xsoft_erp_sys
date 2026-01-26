@@ -1,0 +1,20 @@
+{
+    "id": "CMD_ANALYZE_ORG_001",
+    "workflow": [
+        {
+            "name": "Step 1: System Audit (Roles & Sync)",
+            "instruction": "Read 'worker/src/db/schema.ts'. 1. Find the 'users' table. 2. Extract the exact list of allowed values for the 'role' enum. 3. List all NOT NULL columns for the 'users' table. 4. Find the 'branches' table and list its NOT NULL columns and UNIQUE constraints.",
+            "model": "gemini-2.5-pro"
+        },
+        {
+            "name": "Step 2: Integration Briefing",
+            "instruction": "Acting as the System Architect, write a briefing for Phase 7. Focus on Clerk Sync logic: Since 'clerk_id' is unique, how should the 'syncUser' function handle updates vs inserts? Also, provide a validation checklist for the 'role' field to ensure we never insert an invalid role string.",
+            "model": "gemini-2.5-pro"
+        }
+    ],
+    "locking": {
+        "resources": [
+            "worker/src/db/schema.ts"
+        ]
+    }
+}

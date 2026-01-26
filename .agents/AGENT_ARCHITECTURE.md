@@ -1,72 +1,95 @@
-# Agent Architecture: The "Self-Orchestrator" System
+# Agent Orchestration Architecture
 
-## 1. Core Philosophy
-**"The Agent is the Architect."**
-This system is designed to give the Antigravity Agent (me) full control over my environment. I am not just a text generator; I am a process manager. I delegate work to specialized tools (CLI, Code Assist) but maintain the central state and decision-making authority.
+> **Version:** 2.0  
+> **Last Updated:** 2026-01-25  
+> **Purpose:** Define the multi-agent collaboration model for SOFT-CREAM-ERB-SYS
 
-## 2. Component Diagram
+---
+
+## 1. The Triad Model
 
 ```mermaid
 graph TD
-    A[Antigravity Agent] -->|Writes Command| B(Inbox)
+    A[Antigravity Agent] -->|Strategy & Deep Edits| D[Project Files]
+    A -->|Dispatches Workflow| B(Inbox)
     B -->|Reads| C[PowerShell Runner]
-    C -->|Executes| D[Gemini CLI]
-    C -->|Updates| E[State.json]
-    C -->|Logs| F[Dashboard.md]
-    D -->|Writes Result| G(Outbox)
-    G -->|Reads| A
-    E -->|Validation| C
+    C -->|Executes| E[Gemini CLI]
+    C -->|Updates| F[context.json]
+    F -->|Reloads Context| A
+    H[Code Assist] -.->|Tactical Autocomplete| D
 ```
 
-## 3. Integration Contracts
+| Tool | Role | Contract |
+|------|------|----------|
+| **Antigravity** | Pilot / Architect | Handles complexity, designs systems, manages state |
+| **Gemini CLI** | Heavy Lifter | Batch analysis, documentation, audits |
+| **Code Assist** | Sniper | Real-time autocomplete, inline refactors |
 
-| Tool | Role | Contract Promises |
-| :--- | :--- | :--- |
-| **Antigravity Agent** | Orchestrator | I will lock resources before editing. I will validite outputs. |
-| **Gemini CLI** | Analyst/Worker | I will output JSON. I will not edit files unless explicitly told. |
-| **PowerShell Runner** | Engine | I will enforce locks. I will maintain `state.json`. |
-| **Git** | Safety Net | I will be used to snapshot state before risky ops. |
+---
 
-## 4. State Management Schema (`state.json`)
+## 2. Directory Structure
 
-```json
-{
-  "system": {
-    "version": "1.0",
-    "boot_time": "2026-01-24T22:00:00Z"
-  },
-  "context": {
-    "current_mission": "Design Orchestration",
-    "active_locks": {
-      "worker/src/db/schema.ts": {
-        "holder": "cmd_analyze_001",
-        "expires": "2026-01-24T22:05:00Z"
-      }
-    }
-  },
-  "queue": {
-    "pending": [],
-    "processing": [],
-    "completed_history": []
-  }
-}
-```
-
-## 5. Conflict Resolution Rules
-
-1.  **Locking First**: No command executes if its target resource is locked by another active command (check `state.json`).
-2.  **Stale State**: If `state.json` timestamp is > 5 mins old, the Runner assumes a crash and resets locks (auto-healing).
-3.  **Human Override**: If `dashboard.md` shows a stuck task, the user can delete the pending JSON file to clear it.
-
-## 6. Directory Structure
 ```
 .agents/
+├── AGENT_ARCHITECTURE.md     # This file
+├── memory/
+│   ├── context.json          # Machine state (constraints, tasks)
+│   ├── decisions.md          # Architectural log
+│   └── constraints.yaml      # Human veto rules
 └── orchestrator/
-    ├── runner.ps1          # The brain's muscle (watcher loop)
-    ├── state.json          # The brain's memory
-    ├── dashboard.md        # The brain's monitor
-    ├── inbox/              # Input queue
-    ├── outbox/             # Output queue
-    ├── archive/            # History
-    └── logs/               # Raw logs
+    ├── inbox/                # Pending CLI tasks
+    ├── outbox/               # Completed results
+    ├── archive/              # Historical tasks
+    ├── runner.ps1           # Workflow engine
+    ├── state.json           # Lock state
+    └── dashboard.md         # Live status
+```
+
+---
+
+## 3. Workflow Lifecycle
+
+1. **Antigravity** creates `CMD_*.json` in `inbox/`
+2. **Runner.ps1** picks up task, calls Gemini CLI
+3. **CLI** executes steps, writes to `outbox/*.result.json`
+4. **Antigravity** reads result, updates `memory/context.json`
+
+---
+
+## 4. Selective Review Thresholds
+
+| Trigger | Action |
+|---------|--------|
+| >3 files changed | Dispatch CLI Review |
+| Schema touch | **Mandatory** CLI Audit |
+| New service file | Dispatch CLI Review |
+| Enum modification | **Mandatory** Full Audit |
+
+---
+
+## 5. Context Loading Protocol
+
+**At Task Start:**
+1. Read `memory/context.json`
+2. Read `memory/constraints.yaml`
+3. Check pending tasks
+
+**At Task End:**
+1. Update `context.json` with changes
+2. Add to `recentChanges` array
+3. Clear completed `pendingTasks`
+
+---
+
+## 6. Human Veto Power
+
+The file `memory/constraints.yaml` is **human-owned**.
+
+Agents can READ but never WRITE to constraints without explicit human approval.
+
+Example constraint:
+```yaml
+- id: "RULE_001"
+  name: "Enum Validation Required"
+  severity: critical
 ```

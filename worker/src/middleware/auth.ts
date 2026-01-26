@@ -143,11 +143,11 @@ export async function authenticate(request: Request, env: Env): Promise<AuthResu
 
   if (result.success && result.userId) {
     try {
-      const { getDatabase } = await import('../db');
+      const { getDatabase } = await import('../db/index');
       const { users } = await import('../db/schema');
       const { eq } = await import('drizzle-orm');
 
-      const db = getDatabase();
+      const db = getDatabase(env);
       const user = await db
         .select()
         .from(users)

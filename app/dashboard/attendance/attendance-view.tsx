@@ -52,7 +52,9 @@ export function AttendanceView({ user }: AttendanceViewProps) {
       const monthEnd = endOfMonth(new Date())
       const recordsResult = await getUserAttendance(user.id, monthStart, monthEnd)
       if (recordsResult.success) {
-        setAttendanceRecords((recordsResult.data as Attendance[]) ?? [])
+        // Defensive check to ensure data is actually an array before setting state
+        const validRecords = Array.isArray(recordsResult.data) ? recordsResult.data : []
+        setAttendanceRecords((validRecords as Attendance[]) ?? [])
         if (recordsResult.aggregations) {
           setStats((prev) => ({
             ...prev,

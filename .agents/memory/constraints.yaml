@@ -1,0 +1,50 @@
+# Active Constraints
+# Owner: Human (Veto Power)
+# This file defines hard rules that all agents MUST follow.
+
+version: "1.0"
+
+constraints:
+  # Data Integrity
+  - id: "RULE_001"
+    name: "Enum Validation Required"
+    description: "All service functions must validate enum fields before database insert/update"
+    severity: critical
+    applies_to:
+      - "worker/src/services/*.ts"
+    enforced_by: "CLI Audit"
+
+  - id: "RULE_002"
+    name: "Schema is Source of Truth"
+    description: "Any change to schema.ts requires mandatory CLI audit before merge"
+    severity: critical
+    applies_to:
+      - "worker/src/db/schema.ts"
+    enforced_by: "Locking + CLI Workflow"
+
+  # Security
+  - id: "RULE_003"
+    name: "Clerk Upsert Only"
+    description: "User sync must use onConflictDoUpdate, never separate check-then-insert"
+    severity: high
+    applies_to:
+      - "worker/src/services/users.ts"
+    enforced_by: "CLI Review"
+
+  # Architecture
+  - id: "RULE_004"
+    name: "No Business Logic in API Routes"
+    description: "app/api/ routes are deprecated. All logic must be in worker/src/services/"
+    severity: medium
+    applies_to:
+      - "app/api/**/*"
+    enforced_by: "Manual Review"
+
+  # Context Management
+  - id: "RULE_005"
+    name: "Update RAM on Task Completion"
+    description: "Antigravity must update PROJECT_CONTEXT.md at the end of every major task"
+    severity: medium
+    applies_to:
+      - "Agent Behavior"
+    enforced_by: "Self-Discipline"

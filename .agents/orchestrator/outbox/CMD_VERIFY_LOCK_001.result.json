@@ -1,0 +1,6 @@
+﻿{
+    "output":  "node.exe : Loaded cached credentials.\r\nAt C:\\Users\\mahmo\\AppData\\Roaming\\npm\\gemini.ps1:24 char:5\r\n+     \u0026 \"node$exe\"  \"$basedir/node_modules/@google/gemini-cli/dist/inde ...\r\n+     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n    + CategoryInfo          : NotSpecified: (Loaded cached credentials.:String) [], RemoteException\r\n    + FullyQualifiedErrorId : NativeCommandError\r\n \r\nServer \u0027companion\u0027 supports tool updates. Listening for changes...\r\nReady for locked operations.\r\nError executing tool write_todos: Tool execution denied by policy.\r\nOkay, I understand. I am ready for your next command.\r\n",
+    "status":  "success",
+    "timestamp":  "20260124-220551",
+    "id":  "CMD_VERIFY_LOCK_001"
+}

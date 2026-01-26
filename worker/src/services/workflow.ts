@@ -53,9 +53,50 @@ export async function transitionStatus(
     updateData.approved_by = user.id;
     updateData.approved_at = new Date();
   }
+  if (newStatus === WorkflowStatus.POSTED && (entity as any).posted_at === null) {
+    (updateData as any).posted_at = new Date().toISOString();
+  }
 
   // @ts-ignore
   const [updatedEntity] = await db.update(table).set(updateData).where(eq(table.id, entityId)).returning();
+
+  // Requirement: Trigger Inventory Movements on POSTED
+  if (newStatus === WorkflowStatus.POSTED && entityType === 'document') {
+    const { getDocumentsRepository } = await import('../repositories/documents.repository');
+    const { InventoryManager } = await import('./inventory-manager');
+
+    const repo = getDocumentsRepository();
+    const docWithItems = await repo.getById(entityId);
+
+    if (docWithItems) {
+      if (docWithItems.document_type === 'transfer' && docWithItems.destination_branch_id) {
+        await InventoryManager.processTransfer({
+          items: docWithItems.items.map(i => ({ productId: i.product_id, quantity: i.quantity })),
+          fromBranchId: docWithItems.branch_id,
+          toBranchId: docWithItems.destination_branch_id,
+          createdBy: user.id,
+          documentId: docWithItems.id
+        });
+      } else {
+        // Standard batch (Waste, Return, etc.)
+        const movementType = docWithItems.document_type === 'waste' ? 'waste' :
+          docWithItems.document_type === 'return' ? 'return' : 'adjustment';
+
+        await InventoryManager.processBatch(
+          docWithItems.items.map(i => ({
+            product_id: i.product_id,
+            branch_id: docWithItems.branch_id,
+            movement_type: movementType,
+            quantity: movementType === 'waste' || (movementType === 'return' && docWithItems.document_type === 'return') ? -Math.abs(i.quantity) : i.quantity,
+            reference_type: 'document',
+            reference_id: docWithItems.id,
+            created_by: user.id
+          })),
+          { eventType: 'delivery', createdBy: user.id, metadata: { documentId: docWithItems.id } }
+        );
+      }
+    }
+  }
 
   // Requirement 15.5: Log all status transitions
   await auditService.createLog(_env, {

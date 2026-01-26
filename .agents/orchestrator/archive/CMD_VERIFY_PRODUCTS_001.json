@@ -1,0 +1,20 @@
+{
+    "id": "CMD_VERIFY_PRODUCTS_001",
+    "workflow": [
+        {
+            "name": "Step 1: Read Implementation",
+            "instruction": "Read 'worker/src/services/products.ts'. Return the full content.",
+            "model": "gemini-2.5-flash"
+        },
+        {
+            "name": "Step 2: Constraint Audit",
+            "instruction": "You are the QA Lead. Review the code from Step 1. Does it satisfy the following requirements?\n1. Checks if 'code' is unique before inserting?\n2. Checks if 'category_id' exists (if provided)?\n3. Uses 'crypto.randomUUID()' for ID?\n\nIf ALL pass, return 'VERIFICATION PASSED'. If not, explain what is missing.",
+            "model": "gemini-2.5-pro"
+        }
+    ],
+    "locking": {
+        "resources": [
+            "worker/src/services/products.ts"
+        ]
+    }
+}

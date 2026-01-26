@@ -111,6 +111,45 @@ export function registerDocumentRoutes(router: Router): void {
 
                 const now = new Date().toISOString();
 
+                // 1. Validate User Exists (FK: created_by -> users.id)
+                // request.dbUserId is set by auth middleware, but let's double check it points to a real user
+                // especially if sync is lagging
+                const { results: userExists } = await env.DB.prepare('SELECT 1 FROM users WHERE id = ?').bind(userId).all();
+                if (userExists.length === 0) {
+                    return ErrorResponses.badRequest(`Current user profile not found (ID: ${userId}). Please ensure your account is synced.`);
+                }
+
+                // 2. Validate Branch Exists (FK: branch_id -> branches.id)
+                const { results: branchExists } = await env.DB.prepare('SELECT 1 FROM branches WHERE id = ?').bind(data.branch_id).all();
+                if (branchExists.length === 0) {
+                    return ErrorResponses.badRequest('Invalid branch_id: Branch not found');
+                }
+
+                if (data.destination_branch_id) {
+                    const { results: destExists } = await env.DB.prepare('SELECT 1 FROM branches WHERE id = ?').bind(data.destination_branch_id).all();
+                    if (destExists.length === 0) {
+                        return ErrorResponses.badRequest('Invalid destination_branch_id: Branch not found');
+                    }
+                }
+
+                // 3. Validate Products Exist (FK: product_id -> products.id)
+                // Check all item product IDs in one go
+                const productIds = [...new Set(data.items.map(i => i.product_id))];
+                if (productIds.length > 0) {
+                    // Create placeholders like ?,?,?
+                    const placeholders = productIds.map(() => '?').join(',');
+                    const { results: foundProducts } = await env.DB.prepare(
+                        `SELECT id FROM products WHERE id IN (${placeholders})`
+                    ).bind(...productIds).all();
+
+                    const foundIds = new Set(foundProducts.map(p => p.id as string));
+                    const missingIds = productIds.filter(id => !foundIds.has(id));
+
+                    if (missingIds.length > 0) {
+                        return ErrorResponses.badRequest(`Invalid product_ids: The following products do not exist: ${missingIds.join(', ')}`);
+                    }
+                }
+
                 // Prepare Data
                 const newDoc = {
                     id: documentId,

@@ -1,0 +1,15 @@
+{
+    "id": "CMD_CAPABILITY_TEST_001",
+    "workflow": [
+        {
+            "name": "Step 1: Context Analysis",
+            "instruction": "Read 'GEMINI.md' and '.agents/AGENT_ARCHITECTURE.md'. Analyze the current agentic capabilities.",
+            "model": "gemini-2.5-flash"
+        },
+        {
+            "name": "Step 2: Documentation Generation",
+            "instruction": "Create a new file 'docs/CLI_CAPABILITY_REPORT.md' using the 'write_file' tool (or simply output the content if write_file is not available to you). The report should describe: 1. Your understanding of the project. 2. Your ability to read large context. 3. Your ability to generate structured markdown.",
+            "model": "gemini-2.5-pro"
+        }
+    ]
+}

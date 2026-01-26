@@ -2,13 +2,5 @@
   "model": {
     "name": "gemini-2.5-pro"
   },
-  "mcpServers": {
-    "companion": {
-      "url": "http://localhost:49763/mcp",
-      "type": "http",
-      "headers": {
-        "Authorization": "Bearer a66fca0e-a6a2-4a37-8ebb-6a3a0268bc2f"
-      }
-    }
-  }
+  "mcpServers": {}
 }
