@@ -7,7 +7,7 @@
 
 import { Env } from '../types/env';
 import { getDatabase, schema } from '../db';
-import { and, eq, gte, lte, desc, sql } from 'drizzle-orm';
+import { and, eq, desc, sql } from 'drizzle-orm';
 import { EmployeeScheduleRepository } from '../repositories/employee-schedule.repository';
 
 import { getAttendanceRepository } from '../repositories/attendance.repository';
@@ -15,7 +15,9 @@ import { getAttendanceRepository } from '../repositories/attendance.repository';
 import { getOperationalDate } from '../utils/date-utils';
 
 export interface CheckInInput {
-  // ... existing interface ...
+  user_id: string;
+  branch_id: string;
+  notes?: string;
 }
 
 export async function checkIn(_env: Env, input: CheckInInput) {
@@ -131,7 +133,7 @@ export async function checkOut(_env: Env, input: CheckOutInput) {
   const workHours = (checkOutTime.getTime() - checkInTime.getTime()) / (1000 * 60 * 60);
 
   const [updatedAttendance] = await db.update(schema.attendance).set({
-    check_out_time: checkOutTime,
+    check_out_time: checkOutTime.toISOString(),
     work_hours: workHours,
     notes: input.notes,
   }).where(eq(schema.attendance.id, input.attendance_id)).returning();
@@ -163,10 +165,10 @@ export async function list(_env: Env, input: ListAttendanceInput) {
     conditions.push(eq(schema.attendance.user_id, input.user_id));
   }
   if (input.start_date) {
-    conditions.push(gte(schema.attendance.attendance_date, input.start_date.toISOString()));
+    conditions.push(sql`${schema.attendance.attendance_date} >= ${input.start_date.toISOString()}`);
   }
   if (input.end_date) {
-    conditions.push(lte(schema.attendance.attendance_date, input.end_date.toISOString()));
+    conditions.push(sql`${schema.attendance.attendance_date} <= ${input.end_date.toISOString()}`);
   }
 
   const page = input.page ?? 1;
@@ -177,7 +179,7 @@ export async function list(_env: Env, input: ListAttendanceInput) {
     .select({ count: sql<number>`count(*)` })
     .from(schema.attendance)
     .where(conditions.length ? and(...conditions) : undefined)
-    .get();
+    .get() as { count: number } | undefined;
 
   const total = countResult?.count ?? 0;
 
@@ -191,7 +193,7 @@ export async function list(_env: Env, input: ListAttendanceInput) {
     })
     .from(schema.attendance)
     .where(conditions.length ? and(...conditions) : undefined)
-    .get();
+    .get() as { total_records: number; total_hours: number; present_days: number; absent_days: number; late_days: number } | undefined;
 
   const data = await db
     .select({

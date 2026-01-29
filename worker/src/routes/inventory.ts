@@ -70,6 +70,60 @@ export function registerInventoryRoutes(router: Router): void {
     }
   }));
 
+  router.get('/api/inventory/stats', requirePermission('inventory.read')(async (request: AuthenticatedRequest, env: Env) => {
+    try {
+      const url = new URL(request.url);
+      const branchId = url.searchParams.get('branch_id') || undefined;
+      const stats = await inventoryService.getInventoryStats(env, branchId);
+      return successResponse(stats);
+    } catch (error) {
+      console.error('Error fetching inventory stats:', error);
+      return ErrorResponses.databaseError('Failed to fetch inventory stats');
+    }
+  }));
+
+  router.get('/api/inventory/daily-incoming', requirePermission('inventory.read')(async (request: AuthenticatedRequest, env: Env) => {
+    try {
+      const url = new URL(request.url);
+      const branchId = url.searchParams.get('branch_id');
+      const dateStr = url.searchParams.get('date');
+
+      if (!branchId) {
+        return ErrorResponses.badRequest('Branch ID is required');
+      }
+
+      const date = dateStr ? new Date(dateStr) : new Date();
+      const incoming = await inventoryService.getDailyIncoming(env, branchId, date);
+
+      return successResponse(incoming);
+    } catch (error) {
+      console.error('Error fetching daily incoming:', error);
+      return ErrorResponses.databaseError('Failed to fetch daily incoming');
+    }
+  }));
+
+  router.get('/api/inventory/branch-balances', requirePermission('inventory.read')(async (request: AuthenticatedRequest, env: Env) => {
+    try {
+      const url = new URL(request.url);
+      const branchId = url.searchParams.get('branch_id');
+
+      if (!branchId) {
+        return ErrorResponses.badRequest('Branch ID is required');
+      }
+
+      const result = await inventoryService.getBranchInventoryBalances(env, branchId);
+
+      if (!result.success) {
+        return ErrorResponses.notFound('Failed to fetch branch inventory balances');
+      }
+
+      return successResponse(result.data);
+    } catch (error) {
+      console.error('Error fetching branch inventory balances:', error);
+      return ErrorResponses.internalError('Failed to fetch branch inventory balances');
+    }
+  }));
+
   router.get('/api/inventory/:id', requirePermission('inventory.read')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
     try {
       const url = new URL(request.url);
@@ -248,42 +302,7 @@ export function registerInventoryRoutes(router: Router): void {
     }
   }));
 
-  router.get('/api/inventory/stats', requirePermission('inventory.read')(async (request: AuthenticatedRequest, env: Env) => {
-    try {
-      const url = new URL(request.url);
-      const branchId = url.searchParams.get('branch_id') || undefined;
-      const stats = await inventoryService.getInventoryStats(env, branchId);
-      return successResponse(stats);
-    } catch (error) {
-      console.error('Error fetching inventory stats:', error);
-      return ErrorResponses.databaseError('Failed to fetch inventory stats');
-    }
-  }));
 
-  /**
-   * Get branch inventory balances
-   */
-  router.get('/api/inventory/branch-balances', requirePermission('inventory.read')(async (request: AuthenticatedRequest, env: Env) => {
-    try {
-      const url = new URL(request.url);
-      const branchId = url.searchParams.get('branch_id');
-
-      if (!branchId) {
-        return ErrorResponses.badRequest('Branch ID is required');
-      }
-
-      const result = await inventoryService.getBranchInventoryBalances(env, branchId);
-
-      if (!result.success) {
-        return ErrorResponses.notFound('Failed to fetch branch inventory balances');
-      }
-
-      return successResponse(result.data);
-    } catch (error) {
-      console.error('Error fetching branch inventory balances:', error);
-      return ErrorResponses.internalError('Failed to fetch branch inventory balances');
-    }
-  }));
 
   /**
    * Batch process inventory movements

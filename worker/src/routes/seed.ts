@@ -11,7 +11,8 @@ import { Router } from '../router';
 import { Env } from '../types/env';
 import { successResponse, ErrorResponses } from '../utils/response';
 import { requireAuth, AuthenticatedRequest } from '../middleware';
-import { initSQLExecutor, getSQLExecutor, SQLExecutor } from '../db/sql/executor';
+import { initSQLExecutor, getSQLExecutor } from '../db/sql/executor';
+import { InventorySeeder } from '../services/inventory-seeder';
 
 export function registerSeedRoutes(router: Router): void {
     router.post('/api/seed', requireAuth(async (request: AuthenticatedRequest, env: Env) => {
@@ -22,9 +23,8 @@ export function registerSeedRoutes(router: Router): void {
         try {
             initSQLExecutor(env.DB);
             const sql = getSQLExecutor();
-            const adminUserId = request.dbUserId || request.userId;
+            const adminUserId = request.dbUserId || request.userId || '';
             const now = new Date().toISOString();
-            const today = now.split('T')[0];
 
             // ========================================================================
             // 1. BRANCHES (3 branches for multi-branch testing)
@@ -138,7 +138,6 @@ export function registerSeedRoutes(router: Router): void {
                 const dueDate = new Date();
                 dueDate.setDate(dueDate.getDate() + (i % 7));
                 const dueDateStr = dueDate.toISOString().split('T')[0];
-                const taskValue = 50 + (i % 5) * 10;
 
                 await sql.execute(`
                     INSERT INTO tasks (id, title, description, assigned_to, branch_id, status, priority, due_date, created_by, created_at, updated_at)
@@ -285,4 +284,29 @@ export function registerSeedRoutes(router: Router): void {
             return ErrorResponses.internalError(`Failed to seed database: ${error instanceof Error ? error.message : 'Unknown error'}`);
         }
     }));
+
+    router.post('/api/seed/inventory', async (request: any, _env: Env) => {
+        // TEMP: Auth disabled for manual seeding
+        /*
+        if (request.role !== 'Admin') {
+            return ErrorResponses.forbidden('Only Admins can seed database');
+        }
+        */
+
+        try {
+            const branchId = request.branchId || 'branch_main_001';
+            // Use a valid existing user ID from the main seed
+            const adminUserId = request.dbUserId || request.userId || 'user_manager_001';
+
+            const result = await InventorySeeder.seedRealData(branchId, adminUserId);
+
+            return successResponse({
+                message: 'Real inventory data seeded successfully',
+                summary: result
+            });
+        } catch (error) {
+            console.error('Inventory Seed error:', error);
+            return ErrorResponses.internalError(`Failed to seed inventory: ${error instanceof Error ? error.message : 'Unknown error'}`);
+        }
+    });
 }

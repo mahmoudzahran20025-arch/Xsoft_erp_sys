@@ -2,7 +2,7 @@
 
 import { db } from '../db'
 import { attendance } from '../db/schema'
-import { eq, and, desc, gte, lte } from 'drizzle-orm'
+import { eq, and, desc, sql } from 'drizzle-orm'
 import { getCurrentUser } from '../auth'
 
 /**
@@ -49,12 +49,12 @@ function determineAttendanceStatus(
 
   if (checkOutTime) {
     const workHours = calculateWorkHours(checkInTime, checkOutTime)
-    
+
     // Half day if worked less than 4 hours
     if (workHours < 4) {
       return 'half_day'
     }
-    
+
     // Late if checked in late, otherwise present
     return isLate ? 'late' : 'present'
   }
@@ -79,7 +79,7 @@ export async function checkIn(data: {
     const existingAttendance = await db.query.attendance.findFirst({
       where: and(
         eq(attendance.user_id, data.user_id),
-        eq(attendance.attendance_date, data.attendance_date)
+        eq(attendance.attendance_date, data.attendance_date.toISOString().split('T')[0])
       ),
     })
 
@@ -99,8 +99,8 @@ export async function checkIn(data: {
       .values({
         user_id: data.user_id,
         branch_id: data.branch_id,
-        attendance_date: data.attendance_date,
-        check_in_time: checkInTime,
+        attendance_date: data.attendance_date.toISOString().split('T')[0],
+        check_in_time: checkInTime.toISOString(),
         status,
         notes: data.notes,
         created_by: currentUser.id,
@@ -147,12 +147,13 @@ export async function checkOut(attendanceId: string) {
     }
 
     const checkOutTime = new Date()
+    const checkInDate = new Date(existingAttendance.check_in_time)
     const workHours = calculateWorkHours(
-      existingAttendance.check_in_time,
+      checkInDate,
       checkOutTime
     )
     const status = determineAttendanceStatus(
-      existingAttendance.check_in_time,
+      checkInDate,
       checkOutTime
     )
 
@@ -160,10 +161,10 @@ export async function checkOut(attendanceId: string) {
     const [updatedAttendance] = await db
       .update(attendance)
       .set({
-        check_out_time: checkOutTime,
+        check_out_time: checkOutTime.toISOString(),
         work_hours: workHours,
         status,
-        updated_at: new Date(),
+        updated_at: new Date().toISOString(),
       })
       .where(eq(attendance.id, attendanceId))
       .returning()
@@ -204,8 +205,8 @@ export async function getUserAttendance(
       query = db.query.attendance.findMany({
         where: and(
           eq(attendance.user_id, userId),
-          gte(attendance.attendance_date, startDate),
-          lte(attendance.attendance_date, endDate)
+          sql`${attendance.attendance_date} >= ${startDate.toISOString().split('T')[0]}`,
+          sql`${attendance.attendance_date} <= ${endDate.toISOString().split('T')[0]}`
         ),
         orderBy: [desc(attendance.attendance_date)],
         with: {
@@ -242,7 +243,7 @@ export async function getTodayAttendance() {
     const record = await db.query.attendance.findFirst({
       where: and(
         eq(attendance.user_id, currentUser.id),
-        eq(attendance.attendance_date, today)
+        eq(attendance.attendance_date, today.toISOString().split('T')[0])
       ),
     })
 

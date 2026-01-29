@@ -12,15 +12,13 @@ import {
   Plus,
   Minus,
   CreditCard,
-  Banknote,
-  Printer,
   Search,
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { getProducts } from '@/lib/actions/products'
+import { getActiveShift, type CashShift } from '@/lib/actions/shifts'
+import { getProducts, type Product } from '@/lib/actions/products'
 import { createSale } from '@/lib/actions/sales'
-import { getActiveShift } from '@/lib/actions/shifts'
 import { PaymentDialog } from './payment-dialog'
 import { ShiftDialog } from './shift-dialog'
 import { useCurrentUser } from '@/lib/hooks/use-auth'
@@ -35,7 +33,7 @@ interface CartItem {
 // ... existing imports
 
 export function POSInterface() {
-  const { user, isLoading: isUserLoading } = useCurrentUser()
+  const { user } = useCurrentUser()
   const [products, setProducts] = useState<Product[]>([])
   const [cart, setCart] = useState<CartItem[]>([])
   const [searchQuery, setSearchQuery] = useState('')
@@ -52,9 +50,9 @@ export function POSInterface() {
     }
   }, [user?.branch_id])
 
-  const loadProducts = async () => {
+  const loadProducts = async (branchId: string) => {
     // Note: getProducts is currently global, but we pass status filter
-    const result = await getProducts({ status: 'active', limit: 100 })
+    const result = await getProducts({ status: 'active', limit: 100, branch_id: branchId })
     if (result.success) {
       setProducts(result.data ?? [])
     }
@@ -170,10 +168,7 @@ export function POSInterface() {
 
       const result = await createSale({
         branch_id: user.branch_id!,
-        // shift_id is not in CreateSaleData types but likely handled by backend or needs update
-        // The CreateSaleData interface does not have shift_id, but the database schema does.
-        // Assuming backend infers it from active shift or we need to add it if schema supports it.
-        // Current CreateSaleData in sales.ts checks: branch_id, customer_name, items, payment_method, notes
+        shift_id: activeShift.id,
         customer_name: paymentData.customer_name,
         payment_method: backendPaymentMethod,
         notes: notes,

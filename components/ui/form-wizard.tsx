@@ -36,7 +36,7 @@ export function FormWizard({
 
   const handleNext = async () => {
     const step = steps[currentStep]
-    
+
     // Validate current step if validation schema provided
     if (step.validation) {
       try {
@@ -99,11 +99,11 @@ export function FormWizard({
                 className={cn(
                   'flex h-10 w-10 items-center justify-center rounded-full border-2 transition-colors',
                   index < currentStep &&
-                    'border-primary bg-primary text-primary-foreground',
+                  'border-primary bg-primary text-primary-foreground',
                   index === currentStep &&
-                    'border-primary bg-background text-primary',
+                  'border-primary bg-background text-primary',
                   index > currentStep &&
-                    'border-muted bg-background text-muted-foreground'
+                  'border-muted bg-background text-muted-foreground'
                 )}
               >
                 {index < currentStep ? (
@@ -143,7 +143,7 @@ export function FormWizard({
             <CardDescription>{steps[currentStep].description}</CardDescription>
           )}
         </CardHeader>
-        <CardContent>
+        <CardContent className="max-h-[65vh] overflow-y-auto pr-2 custom-scrollbar">
           <CurrentStepComponent
             data={formData}
             onChange={updateFormData}
@@ -152,8 +152,8 @@ export function FormWizard({
         </CardContent>
       </Card>
 
-      {/* Navigation Buttons */}
-      <div className="flex items-center justify-between">
+      {/* Navigation Buttons (Sticky Footer) */}
+      <div className="flex items-center justify-between sticky bottom-0 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 py-4 border-t mt-4 z-10">
         <div>
           {!isFirstStep && (
             <Button

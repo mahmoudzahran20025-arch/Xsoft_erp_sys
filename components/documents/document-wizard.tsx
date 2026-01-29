@@ -12,7 +12,7 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 
 const documentTypeSchema = z.object({
-  document_type: z.enum(['transfer', 'return', 'waste', 'factory_request']),
+  document_type: z.enum(['transfer', 'return', 'waste', 'factory_order', 'invoice', 'expense', 'warehouse_request', 'receipt']),
 })
 
 const documentDetailsSchema = z.object({
@@ -20,6 +20,9 @@ const documentDetailsSchema = z.object({
   branch_id: z.string().min(1, 'Branch is required'),
   destination_branch_id: z.string().optional(),
   notes: z.string().optional(),
+  external_reference: z.string().optional(),
+  payment_method: z.string().optional(),
+  supplier_id: z.string().optional(),
 })
 
 const documentItemsSchema = z.object({
@@ -71,7 +74,7 @@ export function DocumentWizard({ onCancel }: DocumentWizardProps) {
   const handleComplete = async (data: any) => {
     try {
       // For Factory Requests, map quantity to requested_quantity
-      const items = data.document_type === 'factory_request'
+      const items = data.document_type === 'factory_order'
         ? data.items.map((item: any) => ({
           ...item,
           requested_quantity: item.quantity
@@ -84,10 +87,17 @@ export function DocumentWizard({ onCancel }: DocumentWizardProps) {
         branch_id: data.branch_id,
         destination_branch_id: data.destination_branch_id,
         notes: data.notes,
+        external_reference: data.external_reference,
+        payment_method: data.payment_method,
+        supplier_id: data.supplier_id,
         items: items,
       })
 
-      if (result.success) {
+      if (result.success && result.data?.id) {
+        toast.success('Document created successfully')
+        router.push(`/dashboard/documents/${result.data.id}`)
+      } else if (result.success) {
+        // Fallback if ID invalid
         toast.success('Document created successfully')
         router.push('/dashboard/documents')
       } else {

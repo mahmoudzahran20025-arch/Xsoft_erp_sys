@@ -45,3 +45,7 @@ next-env.d.ts
 local.db
 local.db-shm
 local.db-wal
+
+# documentation archive
+docs/archive/
+docs/old/

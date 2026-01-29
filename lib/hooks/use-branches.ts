@@ -63,7 +63,7 @@ export function useBranches(filters?: { status?: 'active' | 'inactive' }) {
                 throw new Error(response.error?.message || 'Failed to fetch branches')
             }
 
-            let branches = response.data as Branch[]
+            let branches = (response.data ?? []) as Branch[]
 
             // Client-side filtering
             if (filters?.status) {

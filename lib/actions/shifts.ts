@@ -11,9 +11,8 @@ import { z } from 'zod'
 export interface CashShift {
   id: string
   branch_id: string
-  shift_number: string
-  start_time: string
-  end_time?: string
+  opened_at: string
+  closed_at?: string
   opening_balance: number
   closing_balance?: number
   cash_sales: number
@@ -40,7 +39,6 @@ export interface ShiftExpense {
 
 export interface CreateShiftData {
   branch_id: string
-  shift_number: string
   opening_balance: number
 }
 
@@ -62,7 +60,6 @@ const nonNegativeNumberSchema = z.number().min(0, 'Value must be non-negative')
 
 const cashShiftSchema = z.object({
   branch_id: requiredStringSchema,
-  shift_number: requiredStringSchema,
   opening_balance: nonNegativeNumberSchema,
 })
 

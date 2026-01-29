@@ -96,11 +96,13 @@ export function useCurrentInventory(filters: CurrentInventoryFilters) {
             // lib/actions/inventory.ts uses GET.
             // Let's use GET to align with action if possible, but POST is cleaner for filters.
             // Using POST as defined in worker line 187 which accepts body filters
-            const response = await api.post('/api/inventory/current', { filters })
+            const response = await api.post('/api/inventory/current', {
+                filters: { ...filters, limit: 250 }
+            })
             if (!response.success) {
                 throw new Error(response.error?.message || 'Failed to fetch current inventory')
             }
-            return response.data as any[] // Replace with CurrentInventoryItem type if available
+            return (response.data ?? []) as any[] // Replace with CurrentInventoryItem type if available
         },
         enabled: !!filters.branch_id,
     })
@@ -140,7 +142,7 @@ export function useCreateMovement() {
             }
             return response.data as InventoryMovement
         },
-        onSuccess: (_, variables) => {
+        onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: inventoryKeys.all })
             toast.success('Inventory movement recorded')
         },
@@ -172,5 +174,27 @@ export function useAdjustInventory() {
         onError: (error: Error) => {
             toast.error(error.message)
         },
+    })
+}
+/**
+ * Fetch daily incoming inventory
+ */
+export function useDailyIncoming(branchId?: string, date?: Date) {
+    const { api } = useClientApi()
+
+    return useQuery({
+        queryKey: ['inventory', 'daily-incoming', branchId, date?.toISOString()],
+        queryFn: async () => {
+            const query = new URLSearchParams()
+            if (branchId) query.set('branch_id', branchId)
+            if (date) query.set('date', date.toISOString())
+
+            const response = await api.get(`/api/inventory/daily-incoming?${query.toString()}`)
+            if (!response.success) {
+                throw new Error(response.error?.message || 'Failed to fetch daily incoming')
+            }
+            return response.data as Record<string, number>
+        },
+        enabled: !!branchId,
     })
 }

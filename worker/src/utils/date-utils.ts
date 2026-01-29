@@ -2,9 +2,9 @@ export function getOperationalDate(date: Date = new Date()): string {
     // Clone date to avoid mutation
     const operationalDate = new Date(date);
 
-    // If time is before 7:00 AM, subtract 1 day
+    // If time is before 5:00 AM UTC (7:00 AM Local +2), subtract 1 day
     const hour = operationalDate.getHours();
-    if (hour < 7) {
+    if (hour < 5) {
         operationalDate.setDate(operationalDate.getDate() - 1);
     }
 

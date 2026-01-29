@@ -11,7 +11,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select'
-import { Card, CardContent } from '@/components/ui/card'
+
 import { createInventoryBatch } from '@/lib/actions/inventory'
 import { toast } from 'sonner'
 
@@ -109,7 +109,7 @@ export function BulkInventoryEntryForm({ products, branchId, onSuccess }: BulkIn
             </div>
 
             <div className="space-y-3 max-h-[400px] overflow-y-auto pr-2">
-                {entries.map((entry, index) => (
+                {entries.map((entry) => (
                     <div key={entry.id} className="flex items-start gap-3 p-3 bg-muted/30 rounded-lg border border-transparent hover:border-muted-foreground/20 transition-all">
                         <div className="flex-1 flex flex-col gap-2">
                             <Select

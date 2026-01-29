@@ -35,6 +35,8 @@ import { registerAttendanceRoutesV2 } from './routes/attendance-v2';
 import { registerResetDatabaseRoutes } from './routes/reset-database';
 import { registerAttendanceRequestRoutes } from './routes/attendance-requests';
 import { registerDiagnosticsRoutes } from './routes/diagnostics';
+import { registerTestRoutes } from './routes/test-inventory';
+import { registerSupplierRoutes } from './routes/suppliers';
 
 // Create router instance
 const router = new Router();
@@ -65,6 +67,8 @@ registerSeedRoutes(router);
 registerMigrationRoutes(router);
 registerResetDatabaseRoutes(router);
 registerDiagnosticsRoutes(router);
+registerTestRoutes(router);
+registerSupplierRoutes(router);
 
 // Health check endpoint (public, no auth required)
 router.get('/health', async (_request: Request, _env: Env) => {

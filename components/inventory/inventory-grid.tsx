@@ -95,21 +95,21 @@ export function InventoryGrid({ data, aggregations, loading = false, onRefresh }
     () => [
       {
         accessorKey: 'product_code',
-        header: 'CODE',
+        header: 'الكود',
         cell: ({ row }) => (
           <div className="font-medium">{row.original.product_code}</div>
         ),
       },
       {
         accessorKey: 'product_name',
-        header: 'PRODUCT NAME',
+        header: 'اسم المنتج',
         cell: ({ row }) => (
           <div className="flex items-center gap-2">
             <span className="font-medium">{row.original.product_name}</span>
             {row.original.status === 'low' && (
               <Badge variant="destructive" className="flex items-center gap-1">
                 <AlertTriangle className="h-3 w-3" />
-                Low Stock
+                مخزون منخفض
               </Badge>
             )}
           </div>
@@ -117,12 +117,11 @@ export function InventoryGrid({ data, aggregations, loading = false, onRefresh }
       },
       {
         accessorKey: 'current_quantity',
-        header: 'CURRENT BALANCE',
+        header: 'الرصيد الحالي',
         cell: ({ row }) => (
           <div
-            className={`text-right font-semibold ${
-              row.original.status === 'low' ? 'text-red-600' : 'text-green-600'
-            }`}
+            className={`text-right font-semibold ${row.original.status === 'low' ? 'text-red-600' : 'text-green-600'
+              }`}
           >
             {row.original.current_quantity.toFixed(2)}
           </div>
@@ -130,7 +129,7 @@ export function InventoryGrid({ data, aggregations, loading = false, onRefresh }
       },
       {
         accessorKey: 'min_quantity',
-        header: 'REORDER POINT',
+        header: 'نقطة الطلب',
         cell: ({ row }) => (
           <div className="text-right text-muted-foreground">
             {(row.original.min_quantity ?? 0).toFixed(2)}
@@ -139,21 +138,21 @@ export function InventoryGrid({ data, aggregations, loading = false, onRefresh }
       },
       {
         accessorKey: 'cost_price',
-        header: 'COST PRICE',
+        header: 'سعر التكلفة',
         cell: ({ row }) => (
           <div className="text-right">
-            ${row.original.cost_price.toFixed(2)}
+            {row.original.cost_price.toFixed(2)} ج.م
           </div>
         ),
       },
       {
         accessorKey: 'last_movement_date',
-        header: 'LAST MOVEMENT',
+        header: 'آخر حركة',
         cell: ({ row }) => (
           <div className="text-sm text-muted-foreground">
             {row.original.last_movement_date
-              ? new Date(row.original.last_movement_date).toLocaleDateString()
-              : 'No movements'}
+              ? new Date(row.original.last_movement_date).toLocaleDateString('ar-EG')
+              : 'لا توجد حركات'}
           </div>
         ),
       },
@@ -204,9 +203,9 @@ export function InventoryGrid({ data, aggregations, loading = false, onRefresh }
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Products</SelectItem>
-              <SelectItem value="low">Low Stock</SelectItem>
-              <SelectItem value="in-stock">In Stock</SelectItem>
+              <SelectItem value="all">كل المنتجات</SelectItem>
+              <SelectItem value="low">مخزون منخفض</SelectItem>
+              <SelectItem value="in-stock">متوفر</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -226,23 +225,22 @@ export function InventoryGrid({ data, aggregations, loading = false, onRefresh }
 
       {/* Stats */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-lg border bg-card p-4">
-          <div className="text-sm font-medium text-muted-foreground">Total Products</div>
+        <div className="rounded-lg border bg-card p-4 text-right" dir="rtl">
+          <div className="text-sm font-medium text-muted-foreground">إجمالي المنتجات</div>
           <div className="text-2xl font-bold">{aggregations?.total_products ?? filteredData.length}</div>
         </div>
-        <div className="rounded-lg border bg-card p-4">
-          <div className="text-sm font-medium text-muted-foreground">Low Stock Items</div>
+        <div className="rounded-lg border bg-card p-4 text-right" dir="rtl">
+          <div className="text-sm font-medium text-muted-foreground">أصناف منخفضة المخزون</div>
           <div className="text-2xl font-bold text-red-600">
             {aggregations?.low_stock_items ?? filteredData.filter((item) => item.status === 'low').length}
           </div>
         </div>
-        <div className="rounded-lg border bg-card p-4">
-          <div className="text-sm font-medium text-muted-foreground">Total Value</div>
+        <div className="rounded-lg border bg-card p-4 text-right" dir="rtl">
+          <div className="text-sm font-medium text-muted-foreground">إجمالي قيمة المخزون</div>
           <div className="text-2xl font-bold">
-            $
             {(aggregations?.total_stock_value ??
               filteredData.reduce((sum, item) => sum + item.current_quantity * item.cost_price, 0)
-            ).toFixed(2)}
+            ).toLocaleString('ar-EG')} ج.م
           </div>
         </div>
       </div>

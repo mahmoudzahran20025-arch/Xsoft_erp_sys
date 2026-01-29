@@ -53,6 +53,14 @@ export function DocumentPreviewStep({ data }: DocumentPreviewStepProps) {
         return { label: 'Return', icon: RotateCcw, color: 'bg-green-500' }
       case 'waste':
         return { label: 'Waste', icon: Trash2, color: 'bg-red-500' }
+      case 'factory_order':
+        return { label: 'Factory Order', icon: ArrowLeftRight, color: 'bg-purple-500' }
+      case 'invoice':
+        return { label: 'Vendor Invoice', icon: ArrowLeftRight, color: 'bg-amber-500' }
+      case 'receipt':
+        return { label: 'Purchase Receipt', icon: ArrowLeftRight, color: 'bg-emerald-500' }
+      case 'expense':
+        return { label: 'Expense Voucher', icon: ArrowLeftRight, color: 'bg-rose-500' }
       default:
         return { label: 'Unknown', icon: ArrowLeftRight, color: 'bg-gray-500' }
     }
@@ -101,7 +109,7 @@ export function DocumentPreviewStep({ data }: DocumentPreviewStepProps) {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <p className="text-sm font-medium text-muted-foreground">
-                {data.document_type === 'transfer' ? 'Source Branch' : 'Branch'}
+                {data.document_type === 'transfer' ? 'Source Branch' : 'Effective Branch'}
               </p>
               <p className="text-base">
                 {branches[data.branch_id]?.name || 'Loading...'}
@@ -113,6 +121,18 @@ export function DocumentPreviewStep({ data }: DocumentPreviewStepProps) {
                 <p className="text-base">
                   {branches[data.destination_branch_id]?.name || 'Loading...'}
                 </p>
+              </div>
+            )}
+            {data.external_reference && (
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">Reference #</p>
+                <p className="text-base">{data.external_reference}</p>
+              </div>
+            )}
+            {data.payment_method && (
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">Payment Method</p>
+                <p className="text-base capitalize">{data.payment_method.replace('_', ' ')}</p>
               </div>
             )}
           </div>
@@ -132,7 +152,7 @@ export function DocumentPreviewStep({ data }: DocumentPreviewStepProps) {
           <CardTitle>Items ({data.items?.length || 0})</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="border rounded-lg overflow-hidden">
+          <div className="border rounded-lg overflow-x-auto max-h-[300px]">
             <Table>
               <TableHeader>
                 <TableRow>

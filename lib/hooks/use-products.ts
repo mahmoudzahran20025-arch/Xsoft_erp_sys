@@ -47,7 +47,7 @@ export function useProducts(filters?: ProductFilters) {
             if (!response.success) {
                 throw new Error(response.error?.message || 'Failed to fetch products')
             }
-            return response.data as Product[]
+            return (response.data as Product[]) ?? []
         },
     })
 }

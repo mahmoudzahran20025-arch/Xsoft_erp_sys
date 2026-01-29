@@ -12,6 +12,8 @@ export interface InventorySnapshot {
   id: string
   branch_id: string
   product_id: string
+  product_name?: string
+  category_id?: string
   snapshot_date: string
   morning_count: number
   evening_count: number
@@ -65,7 +67,7 @@ export async function getInventorySnapshots(
     const response = await api.post('/api/snapshots', { filters })
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch inventory snapshots')
+      throw new Error(String(response.error) || 'Failed to fetch inventory snapshots')
     }
 
     return { success: true, data: response.data }
@@ -88,7 +90,7 @@ export async function getSnapshotById(
     const response = await api.get(`/api/snapshots/${snapshotId}`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to fetch snapshot')
+      throw new Error(String(response.error) || 'Failed to fetch snapshot')
     }
 
     return { success: true, data: response.data }
@@ -113,7 +115,7 @@ export async function createMorningSnapshot(
     const response = await api.post('/api/snapshots/morning', validatedData)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to create morning snapshot')
+      throw new Error(String(response.error) || 'Failed to create morning snapshot')
     }
 
     revalidatePath('/dashboard/snapshots')
@@ -143,7 +145,7 @@ export async function closeEveningSnapshot(
     })
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to close evening snapshot')
+      throw new Error(String(response.error) || 'Failed to close evening snapshot')
     }
 
     revalidatePath('/dashboard/snapshots')
@@ -173,7 +175,10 @@ export async function getSnapshots(
 export async function updateSnapshot(
   snapshotId: string,
   data: {
-    evening_count: number
+    morning_count?: number
+    shift_handover?: number
+    evening_count?: number | null
+    sales_reported?: number
     notes?: string
   }
 ): Promise<{ success: boolean; data?: InventorySnapshot; error?: string }> {
@@ -181,7 +186,7 @@ export async function updateSnapshot(
     const response = await api.put(`/api/snapshots/${snapshotId}`, data)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to update snapshot')
+      throw new Error(String(response.error) || 'Failed to update snapshot')
     }
 
     revalidatePath('/dashboard/snapshots')
@@ -206,7 +211,7 @@ export async function approveSnapshot(
     const response = await api.post(`/api/snapshots/${snapshotId}/approve`)
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to approve snapshot')
+      throw new Error(String(response.error) || 'Failed to approve snapshot')
     }
 
     revalidatePath('/dashboard/snapshots')
@@ -235,7 +240,7 @@ export async function createBulkSnapshots(
     })
 
     if (!response.success) {
-      throw new Error(response.error || 'Failed to create bulk snapshots')
+      throw new Error(String(response.error) || 'Failed to create bulk snapshots')
     }
 
     revalidatePath('/dashboard/snapshots')

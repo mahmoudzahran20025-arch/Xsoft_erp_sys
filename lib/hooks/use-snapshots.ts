@@ -16,7 +16,7 @@ export function useDailySnapshots(filters: SnapshotFilters) {
         queryFn: async () => {
             const result = await getSnapshots(filters)
             if (!result.success) throw new Error(result.error)
-            return result.data as InventorySnapshot[]
+            return (result.data ?? []) as InventorySnapshot[]
         },
         enabled: !!filters.branch_id
     })
@@ -25,7 +25,8 @@ export function useDailySnapshots(filters: SnapshotFilters) {
 export function useUpdateSnapshot() {
     const queryClient = useQueryClient()
     return useMutation({
-        mutationFn: async ({ id, data }: { id: string, data: { evening_count: number, notes?: string } }) => {
+        mutationFn: async ({ id, data }: { id: string, data: { evening_count?: number | null, notes?: string } }) => {
+            // Cast strictly for the API call if needed, or update `updateSnapshot` action signature
             const result = await updateSnapshot(id, data)
             if (!result.success) throw new Error(result.error)
             return result.data

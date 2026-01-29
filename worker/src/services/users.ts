@@ -7,7 +7,7 @@
 import { eq, desc } from 'drizzle-orm';
 import { getDatabase, schema } from '../db';
 import { Env } from '../types/env';
-import type { User, NewUser } from '../db/schema';
+import type { User } from '../db/schema';
 import { isValidRole } from '../../../lib/auth-constants';
 
 /**

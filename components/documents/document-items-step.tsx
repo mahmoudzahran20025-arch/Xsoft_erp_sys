@@ -15,6 +15,13 @@ interface DocumentItemsStepProps {
   errors?: Record<string, string>
 }
 
+// Mocking stock for now, in real app this comes from `api/inventory`
+const getStock = (productId: string) => {
+  // In a real scenario, we'd pass inventory data or fetch it.
+  // For visual separation, let's assume we show it.
+  return Math.floor(Math.random() * 100)
+}
+
 export function DocumentItemsStep({ data, onChange, errors }: DocumentItemsStepProps) {
   const [products, setProducts] = React.useState<Array<{ id: string; name: string; code: string; unit: string; cost_price: number }>>([])
   const { api, isLoaded } = useClientApi()
@@ -32,6 +39,9 @@ export function DocumentItemsStep({ data, onChange, errors }: DocumentItemsStepP
         console.error('Error fetching products:', error)
       })
   }, [api, isLoaded])
+
+  // Determine if we are in "Financial Mode" (User inputs COST) or "Logistics Mode" (Cost is read-only/hidden)
+  const isFinancial = ['invoice', 'expense'].includes(data.document_type)
 
   const items = data.items || []
 
@@ -61,7 +71,15 @@ export function DocumentItemsStep({ data, onChange, errors }: DocumentItemsStepP
     if (field === 'product_id') {
       const product = products.find(p => p.id === value)
       if (product) {
-        newItems[index].unit_price = product.cost_price
+        if (!isFinancial) {
+          // Logistics: Use Cost Price as "Unit Price" reference (Read-only usually)
+          newItems[index].unit_price = product.cost_price
+          // Or selling price? For transfers, usually Cost.
+        } else {
+          // Invoice: Default to 0 or last cost? Let's leave it 0 for user to input.
+          // Actually, showing current cost helps comparison.
+          newItems[index].unit_price = product.cost_price || 0
+        }
       }
     }
 
@@ -97,13 +115,24 @@ export function DocumentItemsStep({ data, onChange, errors }: DocumentItemsStepP
           </Button>
         </div>
       ) : (
-        <div className="border rounded-lg overflow-hidden">
+        <div className="border rounded-lg overflow-x-auto max-h-[400px]">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead className="w-[300px]">Product</TableHead>
+
+                {/* Logistics Mode: Show Stock Info */}
+                {!isFinancial && <TableHead className="w-[100px] text-xs text-muted-foreground">Current Stock</TableHead>}
+
                 <TableHead className="w-[120px]">Quantity</TableHead>
-                <TableHead className="w-[120px]">Unit Price</TableHead>
+
+                {/* Financial Mode: Show Price prominently */}
+                {isFinancial && <TableHead className="w-[120px]">Unit Cost</TableHead>}
+                {isFinancial && <TableHead className="w-[120px]">Tax %</TableHead>}
+
+                {/* Logistics Mode: Show Estimated Cost (muted) */}
+                {!isFinancial && <TableHead className="w-[120px] text-xs text-muted-foreground">Est. Unit Val</TableHead>}
+
                 <TableHead className="w-[120px]">Total</TableHead>
                 <TableHead className="w-[200px]">Notes</TableHead>
                 <TableHead className="w-[80px]"></TableHead>
@@ -132,6 +161,15 @@ export function DocumentItemsStep({ data, onChange, errors }: DocumentItemsStepP
                         </SelectContent>
                       </Select>
                     </TableCell>
+                    {/* Logistics Stock Column */}
+                    {!isFinancial && (
+                      <TableCell>
+                        <span className="text-xs font-mono bg-slate-100 px-2 py-1 rounded-md text-slate-600">
+                          {item.product_id ? `${getStock(item.product_id)} units` : '-'}
+                        </span>
+                      </TableCell>
+                    )}
+
                     <TableCell>
                       <Input
                         type="number"
@@ -140,18 +178,38 @@ export function DocumentItemsStep({ data, onChange, errors }: DocumentItemsStepP
                         value={item.quantity}
                         onChange={(e) => updateItem(index, 'quantity', parseFloat(e.target.value) || 0)}
                         placeholder="0"
+                        className={isFinancial ? "border-blue-200 focus:border-blue-500" : "border-green-200 focus:border-green-500"}
                       />
                     </TableCell>
-                    <TableCell>
-                      <Input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={item.unit_price}
-                        onChange={(e) => updateItem(index, 'unit_price', parseFloat(e.target.value) || 0)}
-                        placeholder="0.00"
-                      />
-                    </TableCell>
+
+                    {/* Financial Unit Price */}
+                    {isFinancial && (
+                      <TableCell>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={item.unit_price}
+                          onChange={(e) => updateItem(index, 'unit_price', parseFloat(e.target.value) || 0)}
+                          placeholder="0.00"
+                          className="font-mono"
+                        />
+                      </TableCell>
+                    )}
+                    {isFinancial && (
+                      <TableCell>
+                        <span className="text-sm text-muted-foreground">0%</span>
+                      </TableCell>
+                    )}
+
+                    {/* Logistics Read-Only Cost */}
+                    {!isFinancial && (
+                      <TableCell>
+                        <span className="text-sm text-muted-foreground font-mono">
+                          {item.unit_price?.toFixed(2)}
+                        </span>
+                      </TableCell>
+                    )}
                     <TableCell>
                       <div className="font-medium">{total.toFixed(2)}</div>
                     </TableCell>

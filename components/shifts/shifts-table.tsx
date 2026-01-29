@@ -1,5 +1,4 @@
-'use client'
-
+import { useState } from 'react'
 import {
     Table,
     TableBody,
@@ -12,20 +11,30 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useShifts, useLockShift, Shift } from '@/lib/hooks/use-shifts'
 import { formatSafeDate } from '@/lib/utils'
-import { Eye, Lock, Clock } from 'lucide-react'
+import { Eye, Lock, Clock, StopCircle } from 'lucide-react'
+import { ShiftCloseWizard } from './shift-close-wizard'
 
 export function ShiftsTable() {
     const { data: shifts, isLoading, error } = useShifts()
     const lockShiftMutation = useLockShift()
 
+    // Wizard State
+    const [wizardOpen, setWizardOpen] = useState(false)
+    const [selectedShiftId, setSelectedShiftId] = useState<string | null>(null)
+
     const handleLockShift = (shiftId: string) => {
         lockShiftMutation.mutate(shiftId)
+    }
+
+    const handleCloseShift = (shiftId: string) => {
+        setSelectedShiftId(shiftId)
+        setWizardOpen(true)
     }
 
     const getStatusBadge = (status: Shift['status']) => {
         switch (status) {
             case 'open':
-                return <Badge className="bg-green-600">Open</Badge>
+                return <Badge className="bg-green-600 hover:bg-green-700">Open</Badge>
             case 'closed':
                 return <Badge variant="secondary">Closed</Badge>
             case 'locked':
@@ -64,7 +73,7 @@ export function ShiftsTable() {
                 <TableBody>
                     {shiftsList.length === 0 ? (
                         <TableRow>
-                            <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
+                            <TableCell colSpan={9} className="h-24 text-center text-muted-foreground">
                                 No shifts found. Shifts will appear here when employees open them.
                             </TableCell>
                         </TableRow>
@@ -107,17 +116,39 @@ export function ShiftsTable() {
                                 <TableCell>
                                     {getStatusBadge(shift.status)}
                                 </TableCell>
-                                <TableCell className="text-right">
+                                <TableCell>
                                     <div className="flex justify-end gap-1">
-                                        <Button variant="ghost" size="sm">
+                                        {shift.status === 'open' && (
+                                            <Button
+                                                variant="default"
+                                                size="sm"
+                                                className="bg-red-600 hover:bg-red-700 text-white shadow-sm"
+                                                onClick={() => handleCloseShift(shift.id)}
+                                            >
+                                                <StopCircle className="h-3.5 w-3.5 mr-1.5" />
+                                                End Shift
+                                            </Button>
+                                        )}
+
+                                        {/* View History Button - Now Active */}
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="text-muted-foreground hover:text-primary"
+                                            onClick={() => handleCloseShift(shift.id)} // Re-using wizard in "view only" mode effectively
+                                            title="View Details"
+                                        >
                                             <Eye className="h-4 w-4" />
                                         </Button>
+
                                         {shift.status === 'closed' && (
                                             <Button
                                                 variant="ghost"
                                                 size="sm"
                                                 onClick={() => handleLockShift(shift.id)}
                                                 disabled={lockShiftMutation.isPending}
+                                                className="text-amber-600 hover:bg-amber-50"
+                                                title="Lock Shift"
                                             >
                                                 {lockShiftMutation.isPending ? <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" /> : <Lock className="h-4 w-4" />}
                                             </Button>
@@ -129,6 +160,14 @@ export function ShiftsTable() {
                     )}
                 </TableBody>
             </Table>
+
+            {selectedShiftId && (
+                <ShiftCloseWizard
+                    shiftId={selectedShiftId}
+                    isOpen={wizardOpen}
+                    onOpenChange={setWizardOpen}
+                />
+            )}
         </div>
     )
 }

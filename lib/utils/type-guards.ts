@@ -15,9 +15,16 @@ export function safeParseDate(value: unknown): Date | null {
     if (value === null || value === undefined) return null
     if (value instanceof Date) return isNaN(value.getTime()) ? null : value
 
-    if (typeof value !== 'string') return null
+    // Handle string or number (timestamp)
+    let parsed: Date
+    if (typeof value === 'number') {
+        parsed = new Date(value)
+    } else if (typeof value === 'string') {
+        parsed = new Date(value)
+    } else {
+        return null
+    }
 
-    const parsed = new Date(value)
     return isNaN(parsed.getTime()) ? null : parsed
 }
 

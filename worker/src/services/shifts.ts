@@ -7,13 +7,11 @@
 
 import { Env } from '../types/env';
 import { getDatabase, schema } from '../db';
-import { and, eq, gte, lte, desc, sql } from 'drizzle-orm';
-
-import { getOperationalDate } from '../utils/date-utils';
+import { and, eq, gte, lte, desc, sql, or } from 'drizzle-orm';
 
 export interface OpenShiftInput {
   branch_id: string;
-  user_id: string;
+  cashier_id: string;
   opening_balance: number;
 }
 
@@ -37,17 +35,15 @@ export async function openShift(_env: Env, input: OpenShiftInput) {
     throw new Error('An open shift already exists for this branch.');
   }
 
-  const now = new Date(); // Drizzle with mode: 'timestamp' handles Date → integer conversion
-  const operationalDate = getOperationalDate(now);
+  const now = new Date();
 
   const [newShift] = await db.insert(schema.shifts).values({
     branch_id: input.branch_id,
-    user_id: input.user_id,
+    cashier_id: input.cashier_id,
     opening_balance: input.opening_balance,
     status: 'open',
-    operational_date: operationalDate,
-    created_at: now,
-    updated_at: now,
+    shift_date: now,
+    opened_at: now,
   } as any).returning();
 
   return newShift;
@@ -55,8 +51,17 @@ export async function openShift(_env: Env, input: OpenShiftInput) {
 
 export interface CloseShiftInput {
   shift_id: string;
-  closing_balance: number;
+  closing_balance: number; // Actual Cash in Drawer
   notes?: string;
+
+  // Financial Breakdown
+  visa_amount: number;
+  credit_amount: number; // Apps/Credit
+  waffarha_amount: number;
+
+  // Expenses are auto-calculated but can be overridden/verified if needed
+  // discrepancy_reason is required if there is a significant variance
+  discrepancy_reason?: string;
 }
 
 export interface ShiftFilters {
@@ -68,70 +73,168 @@ export interface ShiftFilters {
   limit?: number;
 }
 
+export interface ShiftFinancials {
+  total_sales: number;
+  total_expenses: number;
+  expected_cash: number;
+  net_cash: number;
+  documents: {
+    expenses: any[];
+    sales: any[];
+    payouts?: any[];
+  }
+}
+
 /**
- * Closes an open shift.
- * Requirement 16.1: Implement closeShift() method
+ * Calculates preliminary financials for a shift before closing.
+ */
+export async function getShiftFinancials(_env: Env, shiftId: string): Promise<ShiftFinancials> {
+  const db = getDatabase();
+  const [shift] = await db.select().from(schema.shifts).where(eq(schema.shifts.id, shiftId));
+  if (!shift) throw new Error('Shift not found');
+
+  // 1. Get Expenses AND Cash Invoices (Money Out)
+  const expenses = await db.select().from(schema.documents).where(
+    and(
+      or(
+        eq(schema.documents.document_type, 'expense'),
+        and(
+          or(
+            eq(schema.documents.document_type, 'invoice'),
+            eq(schema.documents.document_type, 'return') // Cash Returns are Money Out
+          ),
+          eq(schema.documents.payment_method, 'cash')
+        )
+      ),
+      // STRICT: Must be 'approved' or 'posted' or 'completed' ideally, but staying with shift_linkage for now.
+      // Assuming created_at active shift linkage is strong enough for V1.
+      eq(schema.documents.shift_id, shiftId)
+    )
+  );
+
+  // 2. Get Sales (Money In)
+  const sales = await db.select().from(schema.sales).where(eq(schema.sales.shift_id, shiftId));
+
+  // 3. Get User Advances/Payouts (Money Out from Drawer)
+  // These are transaction types 'advance' or 'loan' linked to this shift
+  const payouts = await db.select().from(schema.userTransactions).where(
+    and(
+      eq(schema.userTransactions.shift_id, shiftId),
+      or(
+        eq(schema.userTransactions.transaction_type, 'advance'),
+        eq(schema.userTransactions.transaction_type, 'loan')
+      )
+    )
+  )
+
+  const totalSales = sales.reduce((sum, sale) => sum + sale.total_amount, 0);
+  const totalExpenses = expenses.reduce((sum, doc) => sum + doc.total_amount, 0);
+  const totalPayouts = payouts.reduce((sum, tx) => sum + tx.amount, 0)
+
+  // Expected Cash Calculation
+  // Opening + Sales - Expenses - Payouts
+  // *Note: Does not yet account for Visa/Credit sales split until Close Input is provided.
+  // This is "Gross Cash Expected" assuming 100% Cash Sales.
+  // The Frontend will subtract Non-Cash Sales to get final Net Cash.
+
+  return {
+    total_sales: totalSales,
+    total_expenses: totalExpenses,
+    expected_cash: shift.opening_balance + totalSales - totalExpenses - totalPayouts,
+    net_cash: 0, // Placeholder
+    documents: {
+      expenses,
+      sales,
+      payouts: payouts as any // Type assertion for now or add to interface
+    }
+  };
+}
+
+/**
+ * Closes an open shift with full financial reconciliation.
  */
 export async function closeShift(_env: Env, input: CloseShiftInput) {
   const db = getDatabase();
 
   const [shift] = await db.select().from(schema.shifts).where(eq(schema.shifts.id, input.shift_id));
 
-  if (!shift) {
-    throw new Error('Shift not found.');
-  }
+  if (!shift) throw new Error('Shift not found.');
+  if (shift.status !== 'open') throw new Error('Shift is not open.');
 
-  if (shift.status !== 'open') {
-    throw new Error('Shift is not open.');
-  }
+  // 1. Re-calculate financials to ensure data integrity
+  const financials = await getShiftFinancials(_env, input.shift_id);
 
+  // 2. Apply Formula: Net Cash (Theoretical Cash in Drawer)
+  // Net Cash = Opening + Sales - (Visa + Credit + Waffarha + Expenses)
+  // Note: Opening Balance is already "Cash in Drawer" at start.
+  const nonCashTotal = input.visa_amount + input.credit_amount + input.waffarha_amount;
+  const netCash = (shift.opening_balance + financials.total_sales) - (nonCashTotal + financials.total_expenses);
+
+  // 3. Calculate Variance
+  const variance = input.closing_balance - netCash;
+
+  // 4. Create Financial Summary Snapshot
+  const summary = {
+    cash_actual: input.closing_balance,
+    cash_expected: netCash,
+    visa: input.visa_amount,
+    credit: input.credit_amount,
+    waffarha: input.waffarha_amount,
+    expenses_total: financials.total_expenses,
+    sales_total: financials.total_sales,
+    opening: shift.opening_balance
+  };
+
+  // 5. Update Shift
   const [closedShift] = await db.update(schema.shifts).set({
     closing_balance: input.closing_balance,
-    close_time: new Date(), // Drizzle handles Date → integer conversion
+    expected_closing: netCash,
+    variance: variance,
+    total_sales: financials.total_sales,
+    total_expenses: financials.total_expenses,
+    financial_summary: JSON.stringify(summary),
+    discrepancy_reason: input.discrepancy_reason,
+    closed_at: new Date(),
     status: 'closed',
     notes: input.notes,
   } as any).where(eq(schema.shifts.id, input.shift_id)).returning();
+
+  // 6. Handle Significant Variance -> Employee Ledger
+  // Threshold: e.g., > 5 EGP or < -5 EGP
+  if (Math.abs(variance) > 5) {
+    await db.insert(schema.userTransactions).values({
+      user_id: shift.cashier_id,
+      transaction_type: variance < 0 ? 'shortage' : 'overage',
+      amount: Math.abs(variance),
+      shift_id: shift.id,
+      created_by: shift.cashier_id, // Self-reported via close
+      notes: `Shift Close Variance: ${input.discrepancy_reason || 'No reason provided'}`,
+    });
+  }
 
   return closedShift;
 }
 
 /**
- * Gets a summary of a shift, including sales and expenses.
- * Requirement 16.1: Implement getShiftSummary() method
+ * Gets a summary of a shift, including sales and expenses. (Legacy/Enhanced)
  */
 export async function getShiftSummary(_env: Env, shiftId: string) {
   const db = getDatabase();
-
   const [shift] = await db.select().from(schema.shifts).where(eq(schema.shifts.id, shiftId));
+  if (!shift) throw new Error('Shift not found.');
 
-  if (!shift) {
-    throw new Error('Shift not found.');
+  // Use the stored summary if closed, otherwise calculate live
+  if (shift.status === 'closed' || shift.status === 'locked') {
+    let summary = {};
+    try {
+      summary = shift.financial_summary ? JSON.parse(shift.financial_summary as string) : {};
+    } catch (e) { }
+
+    return { ...shift, ...summary, live: false };
   }
 
-  const sales = await db.select().from(schema.sales).where(eq(schema.sales.shift_id, shiftId));
-  const expenses = await db.select().from(schema.shiftExpenses).where(eq(schema.shiftExpenses.shift_id, shiftId));
-
-  const totalSales = sales.reduce((sum, sale) => sum + Number(sale.total_amount), 0);
-  const salesByPaymentMethod = sales.reduce((acc, sale) => {
-    const method = sale.payment_method as keyof typeof acc;
-    acc[method] = (acc[method] || 0) + Number(sale.total_amount);
-    return acc;
-  }, {} as Record<string, number>);
-
-  const totalExpenses = expenses.reduce((sum, expense) => sum + Number(expense.amount), 0);
-  const expensesByCategory = expenses.reduce((acc, expense) => {
-    const category = expense.category as keyof typeof acc;
-    acc[category] = (acc[category] || 0) + Number(expense.amount);
-    return acc;
-  }, {} as Record<string, number>);
-
-  return {
-    ...shift,
-    total_sales: totalSales,
-    sales_by_payment_method: salesByPaymentMethod,
-    total_expenses: totalExpenses,
-    expenses_by_category: expensesByCategory,
-  };
+  const financials = await getShiftFinancials(_env, shiftId);
+  return { ...shift, ...financials, live: true };
 }
 
 /**
@@ -172,10 +275,10 @@ export async function listShifts(_env: Env, filters: ShiftFilters = {}) {
     conditions.push(eq(schema.shifts.status, filters.status));
   }
   if (filters.date_from) {
-    conditions.push(gte(schema.shifts.open_time, filters.date_from));
+    conditions.push(gte(schema.shifts.opened_at, filters.date_from));
   }
   if (filters.date_to) {
-    conditions.push(lte(schema.shifts.open_time, filters.date_to));
+    conditions.push(lte(schema.shifts.opened_at, filters.date_to));
   }
 
   const limit = Math.max(1, Math.min(filters.limit ?? 50, 100));
@@ -205,24 +308,30 @@ export async function listShifts(_env: Env, filters: ShiftFilters = {}) {
     .select({
       id: schema.shifts.id,
       branch_id: schema.shifts.branch_id,
-      user_id: schema.shifts.user_id,
-      open_time: schema.shifts.open_time,
-      close_time: schema.shifts.close_time,
+      cashier_id: schema.shifts.cashier_id,
+      opened_at: schema.shifts.opened_at,
+      closed_at: schema.shifts.closed_at,
       status: schema.shifts.status,
       opening_balance: schema.shifts.opening_balance,
       closing_balance: schema.shifts.closing_balance,
-      operational_date: schema.shifts.operational_date,
       notes: schema.shifts.notes,
-      created_at: schema.shifts.created_at,
-      updated_at: schema.shifts.updated_at,
       branch_name: sql<string>`(select name from branches where branches.id = ${schema.shifts.branch_id})`,
-      opened_by_name: sql<string>`(select full_name from users where users.id = ${schema.shifts.user_id})`,
+      opened_by_name: sql<string>`(select full_name from users where users.id = ${schema.shifts.cashier_id})`,
       total_sales: sql<number>`(select coalesce(sum(total_amount), 0) from sales where sales.shift_id = ${schema.shifts.id})`,
-      total_expenses: sql<number>`(select coalesce(sum(amount), 0) from shift_expenses where shift_expenses.shift_id = ${schema.shifts.id})`,
+      total_expenses: sql<number>`(
+        select coalesce(sum(total_amount), 0) 
+        from documents 
+        where (
+          documents.document_type = 'expense' 
+          OR (documents.document_type = 'invoice' AND documents.payment_method = 'cash')
+        )
+        and documents.created_at >= ${schema.shifts.opened_at}
+        and (documents.created_at <= ${schema.shifts.closed_at} or ${schema.shifts.closed_at} is null)
+      )`,
     })
     .from(schema.shifts)
     .where(conditions.length ? and(...conditions) : undefined)
-    .orderBy(desc(schema.shifts.open_time))
+    .orderBy(desc(schema.shifts.opened_at))
     .limit(limit)
     .offset(offset)
     .all();
@@ -259,17 +368,15 @@ export async function getShiftById(_env: Env, shiftId: string) {
     .select({
       id: schema.shifts.id,
       branch_id: schema.shifts.branch_id,
-      user_id: schema.shifts.user_id,
-      open_time: schema.shifts.open_time,
-      close_time: schema.shifts.close_time,
+      cashier_id: schema.shifts.cashier_id,
+      opened_at: schema.shifts.opened_at,
+      closed_at: schema.shifts.closed_at,
       status: schema.shifts.status,
       opening_balance: schema.shifts.opening_balance,
       closing_balance: schema.shifts.closing_balance,
       notes: schema.shifts.notes,
-      created_at: schema.shifts.created_at,
-      updated_at: schema.shifts.updated_at,
       branch_name: sql<string>`(select name from branches where branches.id = ${schema.shifts.branch_id})`,
-      opened_by_name: sql<string>`(select full_name from users where users.id = ${schema.shifts.user_id})`,
+      opened_by_name: sql<string>`(select full_name from users where users.id = ${schema.shifts.cashier_id})`,
     })
     .from(schema.shifts)
     .where(eq(schema.shifts.id, shiftId))

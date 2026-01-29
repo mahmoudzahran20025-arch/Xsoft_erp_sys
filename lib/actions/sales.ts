@@ -36,6 +36,7 @@ export interface SaleItem {
 
 export interface CreateSaleData {
   branch_id: string
+  shift_id: string
   customer_name?: string
   items: {
     product_id: string
@@ -66,6 +67,7 @@ const nonNegativeNumberSchema = z.number().min(0, 'Value must be non-negative')
 
 const saleSchema = z.object({
   branch_id: requiredStringSchema,
+  shift_id: requiredStringSchema,
   customer_name: z.string().optional(),
   items: z.array(z.object({
     product_id: requiredStringSchema,

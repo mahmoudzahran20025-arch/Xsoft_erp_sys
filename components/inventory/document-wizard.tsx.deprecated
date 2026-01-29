@@ -1,0 +1,463 @@
+'use client'
+
+import { useState, useMemo } from 'react'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Share, CheckCircle2, Truck, ArrowLeftRight, Trash2, ArrowLeft, ArrowRight, Printer, DollarSign, FileText, PackageOpen, Loader2 } from 'lucide-react'
+import { useAuth } from '@/lib/providers/auth-provider'
+import { toast } from 'sonner'
+import { createDocument } from '@/lib/actions/documents'
+import { ProductSelector } from './product-selector'
+import { Badge } from '@/components/ui/badge'
+
+// Types
+export type DocumentType = 'transfer' | 'return' | 'waste' | 'receipt' | 'expense' | 'invoice' | 'factory_request'
+export type DeliverySubTemplate = 'ice_cream_resources' | 'canned_finished' | 'custom'
+
+export interface WizardState {
+    type: DocumentType | null
+    deliveryTemplate?: DeliverySubTemplate
+    step: number
+    destinationBranchId?: string
+    items: Array<{
+        productId: string
+        quantity: number
+        unitPrice: number
+        notes?: string
+    }>
+    notes?: string
+    isSubmitting: boolean
+}
+
+// Props
+interface DocumentWizardProps {
+    products?: any[]
+    branches?: any[]
+    onComplete?: () => void
+    onCancel?: () => void
+}
+
+export function DocumentWizard({ products = [], branches = [], onComplete, onCancel }: DocumentWizardProps) {
+    // Aggressive Deduplication & ID Normalization Layer
+    const uniqueProducts = useMemo(() => {
+        const seen = new Set()
+        return products.map(p => ({
+            ...p,
+            id: p.id || p.product_id,
+            name: p.name || p.product_name || 'Unknown Product',
+            code: p.code || p.product_code || '---',
+            unit: p.unit || 'Unit',
+            price: Number(p.cost_price || p.price || 0)
+        })).filter(p => {
+            if (!p.id) return false
+            if (seen.has(p.id)) return false
+            seen.add(p.id)
+            return true
+        })
+    }, [products])
+
+    const { user } = useAuth()
+    const [state, setState] = useState<WizardState>({
+        type: null,
+        step: 0,
+        items: [],
+        isSubmitting: false
+    })
+
+    const handleSubmit = async () => {
+        if (!user?.branch_id || !state.type) return
+        setState(s => ({ ...s, isSubmitting: true }))
+
+        try {
+            const payload = {
+                document_type: state.type,
+                document_date: new Date(),
+                branch_id: user.branch_id,
+                destination_branch_id: state.destinationBranchId,
+                notes: state.notes,
+                items: state.items.map(i => ({
+                    product_id: i.productId,
+                    quantity: i.quantity,
+                    unit_price: i.unitPrice
+                }))
+            }
+
+            const result = await createDocument(payload as any)
+
+            if (result.success) {
+                toast.success("Document created successfully")
+                onComplete?.()
+            } else {
+                toast.error(result.error || "Failed to create document")
+                setState(s => ({ ...s, isSubmitting: false }))
+            }
+        } catch (err: any) {
+            toast.error(err.message || "Failed to create document")
+            setState(s => ({ ...s, isSubmitting: false }))
+        }
+    }
+
+    // Steps Components
+    const renderStep = () => {
+        switch (state.step) {
+            case 0:
+                return (
+                    <div className="p-6 space-y-8 animate-in fade-in zoom-in-95 duration-500">
+                        <div className="text-center space-y-2">
+                            <h3 className="text-2xl font-bold bg-gradient-to-r from-primary to-pink-500 bg-clip-text text-transparent underline decoration-pink-200/50 underline-offset-8">
+                                Create New Operation
+                            </h3>
+                            <p className="text-muted-foreground">Select the type of document you want to initialize</p>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {/* Inbound Logistics */}
+                            <div className="space-y-4">
+                                <h4 className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-blue-600 px-1">
+                                    <Truck className="h-4 w-4" /> Logistics (Inbound)
+                                </h4>
+                                <div className="grid gap-3">
+                                    <TypeButton
+                                        icon={<Truck className="h-5 w-5" />}
+                                        title="Factory Request"
+                                        description="Order materials from factory"
+                                        color="blue"
+                                        onClick={() => setState(s => ({ ...s, type: 'factory_request', deliveryTemplate: 'ice_cream_resources', step: 2 }))}
+                                    />
+                                    <TypeButton
+                                        icon={<PackageOpen className="h-5 w-5" />}
+                                        title="Purchase Receipt"
+                                        description="Record stock arrival"
+                                        color="blue"
+                                        onClick={() => setState(s => ({ ...s, type: 'receipt', step: 2 }))}
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Outbound & Internal */}
+                            <div className="space-y-4">
+                                <h4 className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-orange-600 px-1">
+                                    <ArrowLeftRight className="h-4 w-4" /> Logistics (Internal/Out)
+                                </h4>
+                                <div className="grid gap-3">
+                                    <TypeButton
+                                        icon={<ArrowLeftRight className="h-5 w-5" />}
+                                        title="Inventory Transfer"
+                                        description="Move stock to another branch"
+                                        color="orange"
+                                        onClick={() => setState(s => ({ ...s, type: 'transfer', step: 1 }))}
+                                    />
+                                    <TypeButton
+                                        icon={<Trash2 className="h-5 w-5" />}
+                                        title="Waste Report"
+                                        description="Record damages or loss"
+                                        color="orange"
+                                        onClick={() => setState(s => ({ ...s, type: 'waste', step: 2 }))}
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Financial Operations */}
+                            <div className="space-y-4 md:col-span-2">
+                                <hr className="my-2 border-dashed" />
+                                <h4 className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-green-600 px-1">
+                                    <DollarSign className="h-4 w-4" /> Financial Operations
+                                </h4>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                    <TypeButton
+                                        icon={<FileText className="h-5 w-5" />}
+                                        title="Vendor Invoice"
+                                        description="Register payables"
+                                        color="green"
+                                        onClick={() => setState(s => ({ ...s, type: 'invoice', step: 2 }))}
+                                    />
+                                    <TypeButton
+                                        icon={<DollarSign className="h-5 w-5" />}
+                                        title="Expense Voucher"
+                                        description="Cash out for branch"
+                                        color="green"
+                                        onClick={() => setState(s => ({ ...s, type: 'expense', step: 2 }))}
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )
+            case 1:
+                return (
+                    <div className="p-4 space-y-4 animate-in slide-in-from-right-4 fade-in duration-300">
+                        <h3 className="text-lg font-semibold">Select Destination</h3>
+                        <div className="grid gap-2">
+                            {branches.filter(b => b.id !== user?.branch_id).map(b => (
+                                <button
+                                    key={b.id}
+                                    className={`w-full flex items-center p-4 rounded-xl border-2 transition-all ${state.destinationBranchId === b.id
+                                            ? "border-primary bg-primary/5 shadow-md ring-2 ring-primary/20"
+                                            : "border-muted hover:border-primary/40 hover:bg-muted/30"
+                                        }`}
+                                    onClick={() => setState(s => ({ ...s, destinationBranchId: b.id }))}
+                                >
+                                    <div className="h-10 w-10 rounded-full bg-muted flex items-center justify-center mr-4 text-primary">
+                                        <ArrowLeftRight className="h-5 w-5" />
+                                    </div>
+                                    <div className="text-start">
+                                        <div className="font-bold">{b.name}</div>
+                                        <div className="text-xs text-muted-foreground">{b.city}</div>
+                                    </div>
+                                </button>
+                            ))}
+                        </div>
+                        <div className="flex justify-between mt-6">
+                            <Button variant="ghost" onClick={() => setState(s => ({ ...s, step: 0 }))}>Back</Button>
+                            <Button
+                                disabled={!state.destinationBranchId}
+                                onClick={() => setState(s => ({ ...s, step: 2 }))}
+                                className="px-8 shadow-lg shadow-primary/20"
+                            >
+                                Next <ArrowRight className="ml-2 h-4 w-4" />
+                            </Button>
+                        </div>
+                    </div>
+                )
+            case 2:
+                return (
+                    <div className="p-4 h-[600px] flex flex-col animate-in slide-in-from-right-4 fade-in duration-300">
+                        <div className="flex justify-between items-center mb-4">
+                            <h3 className="text-lg font-semibold">Add Items</h3>
+                            <Badge variant="secondary" className="px-3 py-1">{state.items.length} Items Selected</Badge>
+                        </div>
+
+                        <div className="flex-1 overflow-hidden border rounded-xl bg-muted/5 p-2 relative shadow-inner">
+                            <ProductSelector
+                                products={uniqueProducts.filter(p => {
+                                    if (state.type !== 'factory_request') return true
+                                    if (state.deliveryTemplate === 'custom') return true
+
+                                    if (state.deliveryTemplate === 'ice_cream_resources') {
+                                        return ['cat_ice_cream', 'cat_liquids_sauces', 'cat_resources', 'cat_barista'].includes(p.category_id)
+                                    }
+
+                                    if (state.deliveryTemplate === 'canned_finished') {
+                                        return p.category_id === 'cat_canned'
+                                    }
+
+                                    return true
+                                }) || []}
+                                selectedItems={new Map(state.items.map(i => [i.productId, i.quantity]))}
+                                onUpdateQuantity={(pid, qty) => {
+                                    setState(s => {
+                                        const current = [...s.items]
+                                        const idx = current.findIndex(x => x.productId === pid)
+                                        if (qty <= 0) {
+                                            if (idx > -1) current.splice(idx, 1)
+                                        } else {
+                                            const p = uniqueProducts.find(x => x.id === pid)
+                                            if (idx > -1) current[idx].quantity = qty
+                                            else current.push({ productId: pid, quantity: qty, unitPrice: p?.price || 0 })
+                                        }
+                                        return { ...s, items: current }
+                                    })
+                                }}
+                            />
+                        </div>
+
+                        <div className="flex justify-between mt-6">
+                            <Button variant="ghost" onClick={() => setState(s => ({ ...s, step: state.type === 'transfer' ? 1 : 0 }))}>Back</Button>
+                            <Button
+                                disabled={state.items.length === 0}
+                                onClick={() => setState(s => ({ ...s, step: 3 }))}
+                                className="px-8"
+                            >
+                                Review <ArrowRight className="ml-2 h-4 w-4" />
+                            </Button>
+                        </div>
+                    </div>
+                )
+            case 3:
+                const destBranch = branches.find(b => b.id === state.destinationBranchId)
+                const sourceBranch = user?.branch_id ? branches.find(b => b.id === user.branch_id)?.name : 'Current Branch'
+
+                return (
+                    <div className="p-4 space-y-4 animate-in slide-in-from-right-4 fade-in duration-300">
+                        <div className="bg-white border-2 border-primary/20 rounded-2xl p-6 shadow-xl print:shadow-none print:border-none ring-1 ring-primary/5">
+                            <div className="flex justify-between items-start border-b border-dashed pb-6 mb-6">
+                                <div>
+                                    <h2 className="text-3xl font-black text-primary tracking-tighter text-start">SOFT CREAM</h2>
+                                    <p className="text-xs uppercase font-bold tracking-[0.2em] text-muted-foreground mt-1 text-start">Inventory & ERP Solutions</p>
+                                </div>
+                                <div className="text-right">
+                                    <Badge className="mb-2 uppercase">{state.type?.replace('_', ' ')}</Badge>
+                                    <p className="text-sm font-mono mt-1 font-bold text-right">{new Date().toLocaleDateString('en-GB')}</p>
+                                    <p className="text-xs text-muted-foreground text-right">{new Date().toLocaleTimeString('en-US')}</p>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-8 mb-8 text-sm">
+                                <div className="p-4 bg-muted/30 rounded-xl text-start">
+                                    <p className="text-muted-foreground text-[10px] uppercase font-black mb-1">From / Requester</p>
+                                    <p className="font-bold text-lg leading-tight">{sourceBranch || user?.branch_id}</p>
+                                    <p className="text-xs mt-1 opacity-70">User: {(user as any)?.name || 'Unknown User'}</p>
+                                </div>
+                                <div className="p-4 bg-primary/5 border border-primary/10 rounded-xl text-start">
+                                    <p className="text-primary text-[10px] uppercase font-black mb-1">To / Destination</p>
+                                    <p className="font-bold text-lg leading-tight">
+                                        {['factory_request', 'receipt'].includes(state.type!) ? 'Main Factory / Warehouse' : destBranch?.name || '---'}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="border rounded-xl overflow-hidden glass-morphism">
+                                <table className="w-full text-sm">
+                                    <thead className="bg-primary/10 text-primary-foreground font-bold border-b">
+                                        <tr>
+                                            <th className="p-3 text-start w-12 text-primary">#</th>
+                                            <th className="p-3 text-start text-primary">Item</th>
+                                            <th className="p-3 text-center w-24 text-primary">Qty</th>
+                                            <th className="p-3 text-center w-20 text-primary">Unit</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y">
+                                        {state.items.map((item, index) => {
+                                            const p = uniqueProducts.find(prod => prod.id === item.productId)
+                                            return (
+                                                <tr key={item.productId} className="hover:bg-primary/5 transition-colors">
+                                                    <td className="p-3 text-muted-foreground font-mono text-xs text-start">{index + 1}</td>
+                                                    <td className="p-3 text-start">
+                                                        <div className="font-bold">{p?.name}</div>
+                                                        <div className="text-[10px] font-mono opacity-50">{p?.code}</div>
+                                                    </td>
+                                                    <td className="p-3 text-center font-black text-lg bg-primary/5">{item.quantity}</td>
+                                                    <td className="p-3 text-center text-xs font-bold opacity-60 uppercase">{p?.unit}</td>
+                                                </tr>
+                                            )
+                                        })}
+                                    </tbody>
+                                    <tfoot className="bg-muted/40 border-t font-black">
+                                        <tr>
+                                            <td colSpan={2} className="p-4 text-end text-sm uppercase">Total Volume</td>
+                                            <td className="p-4 text-center text-xl text-primary">{state.items.reduce((a, b) => a + b.quantity, 0)}</td>
+                                            <td></td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+
+                            <div className="mt-12 grid grid-cols-2 gap-12 print:mt-24 opacity-40 italic">
+                                <div className="border-t border-muted-foreground pt-3">
+                                    <p className="text-[10px] font-bold uppercase text-start">Authorized By</p>
+                                </div>
+                                <div className="border-t border-muted-foreground pt-3">
+                                    <p className="text-[10px] font-bold uppercase text-start">Branch Manager</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {state.type === 'factory_request' && (
+                            <div className="flex gap-2 print:hidden">
+                                <Button
+                                    className="flex-1 bg-green-600 hover:bg-green-700 text-white font-bold h-12 shadow-lg shadow-green-200"
+                                    onClick={() => {
+                                        const msg = generateWhatsAppMessage(state.items, uniqueProducts, (user as any)?.name, user?.branch_id)
+                                        window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank')
+                                    }}
+                                >
+                                    <Share className="mr-2 h-4 w-4" />
+                                    WhatsApp Order
+                                </Button>
+                                <Button
+                                    variant="secondary"
+                                    className="flex-1 h-12 font-bold"
+                                    onClick={() => window.print()}
+                                >
+                                    <Printer className="mr-2 h-4 w-4" />
+                                    Export PDF
+                                </Button>
+                            </div>
+                        )}
+
+                        <div className="flex gap-3 mt-4 print:hidden">
+                            <Button variant="ghost" className="flex-1 h-12" onClick={() => setState(s => ({ ...s, step: 2 }))}>
+                                <ArrowLeft className="mr-2 h-4 w-4" /> Edit Items
+                            </Button>
+                            <Button
+                                className="flex-1 h-12 bg-primary font-black text-lg hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-primary/30"
+                                onClick={handleSubmit}
+                                disabled={state.isSubmitting}
+                            >
+                                {state.isSubmitting ? (
+                                    <Loader2 className="h-5 w-5 animate-spin" />
+                                ) : (
+                                    <>Initiate Operation <CheckCircle2 className="ml-2 h-5 w-5" /></>
+                                )}
+                            </Button>
+                        </div>
+                    </div>
+                )
+            default:
+                return null
+        }
+    }
+
+    return (
+        <Card className="w-full h-full border-0 shadow-none flex flex-col overflow-hidden bg-transparent">
+            <div className="p-4 border-b flex items-center justify-between bg-white/50 backdrop-blur-md sticky top-0 z-30">
+                <div className="flex items-center gap-3">
+                    <div className="h-8 w-1 bg-primary rounded-full" />
+                    <h2 className="font-black text-xl tracking-tight text-primary uppercase">
+                        {state.step === 0 ? 'Document Console' :
+                            state.type?.replace('_', ' ')}
+                    </h2>
+                </div>
+                {onCancel && (
+                    <Button variant="ghost" size="icon" onClick={onCancel} className="h-8 w-8 hover:bg-destructive/10 hover:text-destructive rounded-full">
+                        <span className="sr-only">Close</span>
+                        ✕
+                    </Button>
+                )}
+            </div>
+
+            <div className="flex-1 overflow-y-auto relative bg-gradient-to-b from-white to-slate-50/50">
+                {renderStep()}
+            </div>
+        </Card>
+    )
+}
+
+function TypeButton({ icon, title, description, color = 'blue', onClick }: any) {
+    const colorClasses: Record<string, string> = {
+        blue: 'hover:border-blue-500 hover:bg-blue-50/50 text-blue-600 bg-blue-50/30',
+        orange: 'hover:border-orange-500 hover:bg-orange-50/50 text-orange-600 bg-orange-50/30',
+        green: 'hover:border-green-500 hover:bg-green-50/50 text-green-600 bg-green-50/30',
+    }
+
+    return (
+        <button
+            className={`w-full h-auto py-5 px-5 flex items-center gap-5 justify-start text-start border-2 border-transparent rounded-2xl transition-all duration-300 group hover:shadow-lg hover:-translate-y-1 ${colorClasses[color] || colorClasses.blue}`}
+            onClick={onClick}
+        >
+            <div className={`h-12 w-12 rounded-2xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-110 shadow-sm border bg-white`}>
+                {icon}
+            </div>
+            <div>
+                <div className="font-black text-lg leading-tight text-slate-900 group-hover:text-primary transition-colors">{title}</div>
+                <div className="text-xs text-slate-500 font-medium group-hover:text-slate-700">{description}</div>
+            </div>
+        </button>
+    )
+}
+
+function generateWhatsAppMessage(items: WizardState['items'], products: any[], userName?: string | null, branchId?: string | null) {
+    const lines = [
+        `*🛒 طلبية جديدة - ${branchId ? branchId.replace('branch_', '') : 'Branch'}*`,
+        `*بواسطة:* ${userName || 'User'}`,
+        `*التاريخ:* ${new Date().toLocaleDateString('en-GB')}`,
+        '',
+        ...items.map(item => {
+            const p = products.find(prod => prod.id === item.productId)
+            return `- ${p?.name || 'Item'}: ${item.quantity} ${p?.unit || ''}`
+        }),
+        '',
+        'شكراً'
+    ]
+    return lines.join('\n')
+}

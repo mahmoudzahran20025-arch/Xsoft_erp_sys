@@ -541,3 +541,37 @@ export async function getInventoryStats(_env: Env, branchId?: string): Promise<I
     branches_count: Number(branchesCountResult?.count ?? 0),
   };
 }
+/**
+ * Get daily incoming quantities (purchase + transfer_in) per product
+ */
+export async function getDailyIncoming(_env: Env, branchId: string, date: Date): Promise<Record<string, number>> {
+  const db = getDatabase();
+  const startOfDay = new Date(date);
+  startOfDay.setHours(0, 0, 0, 0);
+  const endOfDay = new Date(date);
+  endOfDay.setHours(23, 59, 59, 999);
+
+  const movements = await db
+    .select({
+      product_id: schema.inventoryMovements.product_id,
+      quantity: schema.inventoryMovements.quantity,
+      type: schema.inventoryMovements.movement_type,
+    })
+    .from(schema.inventoryMovements)
+    .where(and(
+      eq(schema.inventoryMovements.branch_id, branchId),
+      gte(schema.inventoryMovements.created_at, startOfDay.toISOString()),
+      lte(schema.inventoryMovements.created_at, endOfDay.toISOString())
+    ))
+    .all();
+
+  const incomingMap: Record<string, number> = {};
+
+  for (const m of movements) {
+    if (m.type === 'purchase' || m.type === 'transfer_in') {
+      incomingMap[m.product_id] = (incomingMap[m.product_id] || 0) + Number(m.quantity);
+    }
+  }
+
+  return incomingMap;
+}

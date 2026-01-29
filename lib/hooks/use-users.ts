@@ -82,27 +82,27 @@ export function useUsers(filters: UsersFilters = {}) {
                 throw new Error(response.error?.message || 'Failed to fetch users')
             }
 
-            let users = response.data as User[]
+            let users = (response.data as User[]) ?? []
 
             // Client-side filtering (backend doesn't support filters yet)
-            if (filters.search) {
+            if (filters.search && users.length > 0) {
                 const searchLower = filters.search.toLowerCase()
                 users = users.filter(
                     (u) =>
-                        u.full_name.toLowerCase().includes(searchLower) ||
-                        u.email.toLowerCase().includes(searchLower)
+                        u.full_name?.toLowerCase().includes(searchLower) ||
+                        u.email?.toLowerCase().includes(searchLower)
                 )
             }
 
-            if (filters.role) {
+            if (filters.role && users.length > 0) {
                 users = users.filter((u) => u.role === filters.role)
             }
 
-            if (filters.branch_id) {
+            if (filters.branch_id && users.length > 0) {
                 users = users.filter((u) => u.branch_id === filters.branch_id)
             }
 
-            if (filters.active !== undefined) {
+            if (filters.active !== undefined && users.length > 0) {
                 users = users.filter((u) => u.active === filters.active)
             }
 

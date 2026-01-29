@@ -7,7 +7,7 @@
 
 import { Env } from '../types/env';
 import { getDatabase, schema } from '../db';
-import { and, eq, gte, lte } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 
 export interface PayrollCalculationInput {
   user_id: string;
@@ -34,8 +34,8 @@ export async function calculatePayroll(_env: Env, input: PayrollCalculationInput
   const attendanceRecords = await db.select().from(schema.attendance).where(
     and(
       eq(schema.attendance.user_id, input.user_id),
-      gte(schema.attendance.attendance_date, input.start_date),
-      lte(schema.attendance.attendance_date, input.end_date)
+      sql`${schema.attendance.attendance_date} >= ${input.start_date.toISOString()}`,
+      sql`${schema.attendance.attendance_date} <= ${input.end_date.toISOString()}`
     )
   );
 

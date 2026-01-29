@@ -58,10 +58,10 @@ export async function list(_env: Env, filters: TaskFilters = {}) {
     conditions.push(eq(schema.tasks.branch_id, filters.branch_id))
   }
   if (filters.date_from) {
-    conditions.push(gte(schema.tasks.created_at, filters.date_from))
+    conditions.push(gte(schema.tasks.created_at, filters.date_from.toISOString()))
   }
   if (filters.date_to) {
-    conditions.push(lte(schema.tasks.created_at, filters.date_to))
+    conditions.push(lte(schema.tasks.created_at, filters.date_to.toISOString()))
   }
 
   const page = filters.page ?? 1

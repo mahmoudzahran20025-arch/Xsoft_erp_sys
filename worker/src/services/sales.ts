@@ -7,7 +7,8 @@
 import { eq, and, desc, gte, lte, sql } from 'drizzle-orm';
 import { getDatabase, schema } from '../db';
 import { Env } from '../types/env';
-import type { Sale, NewSale, SaleItem, NewSaleItem, NewInventoryMovement } from '../db/schema';
+import type { Sale, NewSale, SaleItem, NewSaleItem } from '../db/schema';
+import { InventoryManager, InventoryMovementRequest } from './inventory-manager';
 
 /**
  * Sale with items
@@ -63,11 +64,11 @@ export async function list(
   }
 
   if (options.start_date) {
-    conditions.push(gte(schema.sales.sale_date, options.start_date));
+    conditions.push(gte(schema.sales.sale_date, options.start_date.toISOString()));
   }
 
   if (options.end_date) {
-    conditions.push(lte(schema.sales.sale_date, options.end_date));
+    conditions.push(lte(schema.sales.sale_date, options.end_date.toISOString()));
   }
 
   // Build total count
@@ -259,7 +260,7 @@ export async function create(_env: Env, input: CreateSaleInput): Promise<SaleWit
   const newSale: NewSale = {
     id: saleId,
     sale_number: saleNumber,
-    sale_date: new Date(),
+    sale_date: new Date().toISOString(),
     branch_id: input.branch_id,
     cashier_id: input.cashier_id,
     shift_id: input.shift_id,
@@ -269,7 +270,7 @@ export async function create(_env: Env, input: CreateSaleInput): Promise<SaleWit
     card_amount: input.card_amount,
     total_amount: totalAmount,
     notes: input.notes || null,
-    created_at: new Date(),
+    created_at: new Date().toISOString(),
   };
 
   await db.insert(schema.sales).values(newSale).run();
@@ -287,31 +288,32 @@ export async function create(_env: Env, input: CreateSaleInput): Promise<SaleWit
       quantity: item.quantity,
       unit_price: item.unit_price,
       total_price: totalPrice,
-      created_at: new Date(),
+      created_at: new Date().toISOString(),
     };
 
     saleItems.push(newItem);
     await db.insert(schema.saleItems).values(newItem).run();
   }
 
-  // Create inventory movements (negative quantities for sales)
-  for (const item of input.items) {
-    const movementId = crypto.randomUUID();
-    const movement: NewInventoryMovement = {
-      id: movementId,
-      product_id: item.product_id,
-      branch_id: input.branch_id,
-      movement_type: 'sale',
-      quantity: -Math.abs(item.quantity), // Ensure negative
-      reference_type: 'sale',
-      reference_id: saleId,
-      created_by: input.cashier_id,
-      notes: `Sale ${saleNumber}`,
-      created_at: new Date(),
-    };
+  // Create inventory movements (negative quantities for sales) via InventoryManager
+  const movements: InventoryMovementRequest[] = input.items.map(item => ({
+    id: crypto.randomUUID(),
+    product_id: item.product_id,
+    branch_id: input.branch_id,
+    movement_type: 'sale',
+    quantity: -Math.abs(item.quantity), // Ensure negative
+    reference_type: 'sale',
+    reference_id: saleId,
+    created_by: input.cashier_id,
+    notes: `Sale ${saleNumber}`,
+    created_at: new Date().toISOString(),
+  }));
 
-    await db.insert(schema.inventoryMovements).values(movement).run();
-  }
+  await InventoryManager.processBatch(movements, {
+    eventType: 'delivery', // Using 'delivery' as generic type or add 'sale' type support
+    createdBy: input.cashier_id,
+    metadata: { saleId, saleNumber }
+  });
 
   // Return the created sale with items
   const created = await get(_env, saleId);
@@ -356,11 +358,11 @@ async function generateSaleNumber(_env: Env, branchId: string): Promise<string> 
     .where(
       and(
         eq(schema.sales.branch_id, branchId),
-        gte(schema.sales.sale_date, startOfDay),
-        lte(schema.sales.sale_date, endOfDay)
+        gte(schema.sales.sale_date, startOfDay.toISOString()),
+        lte(schema.sales.sale_date, endOfDay.toISOString())
       )
     )
-    .get();
+    .get() as { count: number } | undefined;
 
   const count = result?.count || 0;
   const sequence = (count + 1).toString().padStart(4, '0');

@@ -43,6 +43,21 @@ export interface OpenShiftInput {
 export interface CloseShiftInput {
     closing_balance: number
     notes?: string
+    visa_amount?: number
+    credit_amount?: number
+    waffarha_amount?: number
+    discrepancy_reason?: string
+}
+
+export interface ShiftFinancials {
+    total_sales: number
+    total_expenses: number
+    expected_cash: number // 0 from API, calculated below
+    net_cash: number
+    documents: {
+        expenses: any[]
+        sales: any[]
+    }
 }
 
 // ============================================================================
@@ -56,6 +71,7 @@ export const shiftKeys = {
     details: () => [...shiftKeys.all, 'detail'] as const,
     detail: (id: string) => [...shiftKeys.details(), id] as const,
     active: (branchId: string) => [...shiftKeys.all, 'active', branchId] as const,
+    financials: (id: string) => [...shiftKeys.detail(id), 'financials'] as const,
 }
 
 // ============================================================================
@@ -124,6 +140,25 @@ export function useActiveShift(branchId: string) {
 }
 
 /**
+ * Fetch shift financials (pre-close)
+ */
+export function useShiftFinancials(id: string) {
+    const { api } = useClientApi()
+
+    return useQuery({
+        queryKey: shiftKeys.financials(id),
+        queryFn: async () => {
+            const response = await api.get(`/api/shifts/${id}/financials`)
+            if (!response.success) {
+                throw new Error(response.error?.message || 'Failed to fetch shift financials')
+            }
+            return response.data as ShiftFinancials
+        },
+        enabled: !!id,
+    })
+}
+
+/**
  * Open a new shift
  */
 export function useOpenShift() {
@@ -167,7 +202,8 @@ export function useCloseShift() {
         onSuccess: (closedShift) => {
             queryClient.invalidateQueries({ queryKey: shiftKeys.lists() })
             queryClient.invalidateQueries({ queryKey: shiftKeys.detail(closedShift.id) })
-            queryClient.invalidateQueries({ queryKey: shiftKeys.active(closedShift.branch_name) }) // Invalidating active
+            // Invalidate active shifts for all branches or specific
+            queryClient.invalidateQueries({ queryKey: shiftKeys.all })
             toast.success('Shift closed successfully')
         },
         onError: (error: Error) => {

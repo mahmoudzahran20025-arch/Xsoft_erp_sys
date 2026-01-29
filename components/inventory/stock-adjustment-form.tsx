@@ -101,23 +101,50 @@ export function StockAdjustmentForm({
     setIsSubmitting(true)
 
     try {
-      const result = await createInventoryMovement({
-        product_id: data.product_id,
+      // SMART MAPPING: Convert simple adjustment to Formal Document Type
+      // detailed in Audit Gap 1 remediation.
+      let docType = 'other';
+      let docTitle = 'Manual Adjustment';
+
+      // Map based on selection and sign
+      if (data.movement_type === 'waste') {
+        docType = 'waste';
+        docTitle = 'Waste Report';
+      } else if (data.movement_type === 'return') {
+        docType = 'return';
+        docTitle = 'Customer Return';
+      } else if (data.movement_type === 'adjustment') {
+        const isLoss = data.quantity < 0;
+        docType = isLoss ? 'waste' : 'return'; // "Return" here acts as "Found Stock" (Inbound)
+        docTitle = isLoss ? 'Stock Adjustment (Loss)' : 'Stock Adjustment (Found)';
+      }
+
+      // Create Draft Document
+      const { createDocument } = await import('@/lib/actions/documents');
+
+      const result = await createDocument({
+        document_type: docType,
+        document_date: new Date(),
         branch_id: data.branch_id,
-        movement_type: data.movement_type,
-        quantity: data.quantity,
-        reference_type: 'manual_adjustment',
-        reference_id: undefined,
-        created_by: userId,
+        title: docTitle,
         notes: data.notes,
+        items: [{
+          product_id: data.product_id,
+          quantity: Math.abs(data.quantity), // Always positive for document items
+          unit_price: 0, // Rate 0 for now, or fetch cost if possible.
+          notes: 'Auto-generated from Stock Adjustment Form'
+        }]
       })
 
       if (result.success) {
-        toast.success('Stock adjustment recorded successfully')
+        toast.success(`Draft ${docTitle} created. Please submit for approval.`)
         form.reset()
         onSuccess?.()
+        // Optional: Redirect
+        // import { useRouter } from 'next/navigation' logic needed if we want redirect.
+        // For now, toast guidance is sufficient or user stays to add more.
       } else {
-        toast.error(result.error || 'Failed to record stock adjustment')
+        toast.error(result.error || 'Failed to create adjustment document')
       }
     } catch (error) {
       console.error('Error submitting stock adjustment:', error)

@@ -1,55 +1,64 @@
-'use client'
-
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import {
-    getDocuments,
-    deleteDocument,
-    updateDocumentStatus,
-    type DocumentFilters,
-    type DocumentStatus
-} from '@/lib/actions/documents'
+import { useClientApi } from '@/lib/hooks/use-client-api'
 import { toast } from 'sonner'
+import type { Document } from '@/lib/actions/documents'
 
-export function useDocuments(filters: DocumentFilters = {}) {
-    const queryClient = useQueryClient()
+export function useDocuments(filters: any = {}) {
+    const { api } = useClientApi()
 
-    const query = useQuery({
+    return useQuery({
         queryKey: ['documents', filters],
         queryFn: async () => {
-            const result = await getDocuments(filters)
-            if (!result.success) throw new Error(result.error)
-            return result.data || []
-        }
-    })
+            const query = new URLSearchParams()
+            if (filters?.branch_id) query.set('branch_id', filters.branch_id)
+            if (filters?.status) query.set('status', filters.status)
+            if (filters?.document_type) query.set('document_type', filters.document_type)
 
-    const deleteMutation = useMutation({
-        mutationFn: deleteDocument,
+            const queryString = query.toString()
+            const endpoint = `/api/documents${queryString ? `?${queryString}` : ''}`
+
+            try {
+                const response = await api.get(endpoint)
+
+                if (!response) {
+                    console.error('[useDocuments] API returned no response')
+                    return []
+                }
+
+                if (!response.success) {
+                    console.error('[useDocuments] API error:', response.error)
+                    throw new Error(response.error?.message || 'Failed to fetch documents')
+                }
+
+                const data = response.data ?? []
+                console.log('[useDocuments] Fetched:', data.length, 'records')
+                return data as Document[]
+            } catch (err) {
+                console.error('[useDocuments] Request failed:', err)
+                throw err
+            }
+        },
+    })
+}
+
+export function useDeleteDocument() {
+    const { api } = useClientApi()
+    const queryClient = useQueryClient()
+
+    return useMutation({
+        mutationFn: async (id: string) => {
+            const response = await api.delete(`/api/documents/${id}`)
+            if (!response.success) {
+                throw new Error(response.error?.message || 'Failed to delete document')
+            }
+            return response.data
+        },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['documents'] })
             toast.success('Document deleted successfully')
         },
-        onError: (error: Error) => {
-            toast.error('Failed to delete document: ' + error.message)
+        onError: (err: any) => {
+            toast.error(err.message)
         }
     })
-
-    const updateStatusMutation = useMutation({
-        mutationFn: ({ id, status }: { id: string; status: DocumentStatus }) =>
-            updateDocumentStatus(id, status),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['documents'] })
-            toast.success('Document status updated')
-        },
-        onError: (error: Error) => {
-            toast.error('Failed to update status: ' + error.message)
-        }
-    })
-
-    return {
-        ...query,
-        deleteDocument: deleteMutation.mutate,
-        isDeleting: deleteMutation.isPending,
-        updateStatus: updateStatusMutation.mutate,
-        isUpdating: updateStatusMutation.isPending
-    }
 }

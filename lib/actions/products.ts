@@ -56,6 +56,7 @@ export interface ProductFilters {
   low_stock?: boolean
   page?: number
   limit?: number
+  branch_id?: string
 }
 
 // ============================================================================
@@ -90,6 +91,7 @@ export async function getProducts(
     if (filters.page) params.set('page', String(filters.page))
     if (filters.limit) params.set('limit', String(filters.limit))
     if (filters.category_id) params.set('category_id', filters.category_id)
+    if (filters.branch_id) params.set('branch_id', filters.branch_id)
     const query = params.toString()
 
     const response = await api.get(`/api/products${query ? `?${query}` : ''}`)

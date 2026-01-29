@@ -84,13 +84,12 @@ export function registerSnapshotRoutes(router: Router): void {
       auditLog('inventory_snapshot', 'update')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
         try {
           const body: any = await request.json();
-          if (typeof body?.evening_count !== 'number') {
-            return ErrorResponses.badRequest('Evening count is required');
-          }
+          // allow evening_count to be null/undefined for "Estimate/Soft Close"
+
           const updated = await snapshotService.closeEveningSnapshot(
             env,
             params!.id,
-            Number(body.evening_count),
+            typeof body.evening_count === 'number' ? body.evening_count : null,
             body.notes
           );
           return successResponse(updated);
@@ -111,11 +110,21 @@ export function registerSnapshotRoutes(router: Router): void {
       auditLog('inventory_snapshot', 'update')(async (request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
         try {
           const body: any = await request.json();
-          if (typeof body?.evening_count !== 'number') {
-            return ErrorResponses.badRequest('Evening count is required');
+
+          // Validation: At least one field must be present
+          if (
+            body.evening_count === undefined &&
+            body.shift_handover === undefined &&
+            body.morning_count === undefined &&
+            body.notes === undefined
+          ) {
+            return ErrorResponses.badRequest('At least one field (evening_count, shift_handover, morning_count, notes) is required');
           }
+
           const updated = await snapshotService.updateSnapshot(env, params!.id, {
-            evening_count: Number(body.evening_count),
+            evening_count: typeof body.evening_count === 'number' ? body.evening_count : undefined,
+            shift_handover: typeof body.shift_handover === 'number' ? body.shift_handover : undefined,
+            morning_count: typeof body.morning_count === 'number' ? body.morning_count : undefined,
             notes: body.notes,
           });
           return successResponse(updated);

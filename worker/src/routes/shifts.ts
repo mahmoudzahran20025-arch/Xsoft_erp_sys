@@ -86,10 +86,18 @@ export function registerShiftRoutes(router: Router): void {
     requirePermission('shifts.write')(
       auditLog('shift', 'create')(async (request: AuthenticatedRequest, env: Env) => {
         try {
+          // Look up valid internal User ID
+          const usersRepo = getUsersRepository();
+          const user = await usersRepo.findByClerkId(request.userId!);
+
+          if (!user) {
+            return ErrorResponses.unauthorized('User not found in database');
+          }
+
           const body: any = await request.json();
           const input: shiftService.OpenShiftInput = {
             branch_id: body.branch_id,
-            user_id: request.userId!,
+            cashier_id: user.id, // Use Internal DB ID, NOT Clerk ID
             opening_balance: body.opening_balance,
           };
           const shift = await shiftService.openShift(env, input);
@@ -116,6 +124,10 @@ export function registerShiftRoutes(router: Router): void {
             shift_id: params!.id,
             closing_balance: body.closing_balance,
             notes: body.notes,
+            visa_amount: body.visa_amount || 0,
+            credit_amount: body.credit_amount || 0,
+            waffarha_amount: body.waffarha_amount || 0,
+            discrepancy_reason: body.discrepancy_reason,
           };
           const shift = await shiftService.closeShift(env, input);
           return successResponse(shift);
@@ -129,6 +141,20 @@ export function registerShiftRoutes(router: Router): void {
       })
     )
   );
+
+  // New V2: Get detailed shift financials (Pre-close check)
+  router.get('/api/shifts/:id/financials', requirePermission('shifts.read')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
+    try {
+      const financials = await shiftService.getShiftFinancials(env, params!.id);
+      return successResponse(financials);
+    } catch (error) {
+      console.error('Error getting shift financials:', error);
+      if (error instanceof Error) {
+        return ErrorResponses.notFound(error.message);
+      }
+      return ErrorResponses.internalError('Failed to get shift financials');
+    }
+  }));
 
   // Requirement 16.2: Implement GET /api/shifts/:id/summary
   router.get('/api/shifts/:id/summary', requirePermission('shifts.read')(async (_request: AuthenticatedRequest, env: Env, params?: Record<string, string>) => {
@@ -163,7 +189,7 @@ export function registerShiftRoutes(router: Router): void {
     )
   );
 
-  // Add expense to shift
+  // Add expense to shift (V2: uses Documents)
   router.post(
     '/api/shifts/:id/expenses',
     requirePermission('expenses.write')(
@@ -178,6 +204,7 @@ export function registerShiftRoutes(router: Router): void {
             amount: Number(body.amount),
             category: body.category,
             notes: body.notes ?? '',
+            created_by: request.userId!,
           });
           return createdResponse(expense);
         } catch (error) {

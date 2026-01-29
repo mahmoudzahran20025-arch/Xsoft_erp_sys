@@ -2,20 +2,69 @@
 
 import { useState, useMemo } from 'react'
 import {
-  useReactTable,
-  getCoreRowModel,
-  getSortedRowModel,
-  getFilteredRowModel,
-  flexRender,
   type ColumnDef,
-  type SortingState,
-  type ColumnFiltersState,
 } from '@tanstack/react-table'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Search, Save, Check, AlertTriangle, AlertCircle } from 'lucide-react'
+import { Save, Check, AlertTriangle, AlertCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
+
+// ============================================================================
+// CONSTANTS
+// ============================================================================
+
+const SUB_CATEGORY_ORDER = [
+  'حلويات جاهزة',
+  'آيس كريم',
+  '🟤 صوص',
+  '🍯 صوص جاهز',
+  '🥜 إضافات ومكسرات',
+  '🥛 مواد أساسية',
+  '🍪 إضافات تقديم',
+  'أكواب بلاستيك',
+  'أغطية أكواب بلاستيك',
+  'أكواب كرتون مطبوع',
+  'أكواب كرتون سادة',
+  'أغطية أكواب كرتون',
+  'خامات تحضير',
+  'علب شرقي',
+  'علب جاهزة',
+  'علب صوصات',
+  'شنط',
+  'أكياس',
+  'أدوات استخدام',
+  'مستلزمات نظافة وحماية',
+  'مستلزمات تشغيل وكاشير',
+  'دفاتر وإداريات',
+  'ملصقات'
+];
+
+const GROUP_STYLES: Record<string, string> = {
+  'حلويات جاهزة': 'bg-pink-100/50 border-pink-200 text-pink-900',
+  'آيس كريم': 'bg-blue-100/50 border-blue-200 text-blue-900',
+  '🟤 صوص': 'bg-amber-100/50 border-amber-200 text-amber-900',
+  '🍯 صوص جاهز': 'bg-red-100/50 border-red-200 text-red-900',
+  '🥜 إضافات ومكسرات': 'bg-orange-100/50 border-orange-200 text-orange-900',
+  '🥛 مواد أساسية': 'bg-slate-100/50 border-slate-200 text-slate-900',
+  '🍪 إضافات تقديم': 'bg-yellow-100/50 border-yellow-200 text-yellow-900',
+  'أكواب بلاستيك': 'bg-cyan-100/50 border-cyan-200 text-cyan-900',
+  'أغطية أكواب بلاستيك': 'bg-cyan-50/50 border-cyan-100 text-cyan-800',
+  'أكواب كرتون مطبوع': 'bg-indigo-100/50 border-indigo-200 text-indigo-900',
+  'أكواب كرتون سادة': 'bg-violet-100/50 border-violet-200 text-violet-900',
+  'أغطية أكواب كرتون': 'bg-violet-50/50 border-violet-100 text-violet-800',
+  'خامات تحضير': 'bg-stone-100/50 border-stone-200 text-stone-900',
+  'علب شرقي': 'bg-emerald-100/50 border-emerald-200 text-emerald-900',
+  'علب جاهزة': 'bg-teal-100/50 border-teal-200 text-teal-900',
+  'علب صوصات': 'bg-green-100/50 border-green-200 text-green-900',
+  'شنط': 'bg-fuchsia-100/50 border-fuchsia-200 text-fuchsia-900',
+  'أكياس': 'bg-purple-100/50 border-purple-200 text-purple-900',
+  'أدوات استخدام': 'bg-gray-100/50 border-gray-200 text-gray-900',
+  'مستلزمات نظافة وحماية': 'bg-rose-100/50 border-rose-200 text-rose-900',
+  'مستلزمات تشغيل وكاشير': 'bg-lime-100/50 border-lime-200 text-lime-900',
+  'دفاتر وإداريات': 'bg-sky-100/50 border-sky-200 text-sky-900',
+  'ملصقات': 'bg-zinc-100/50 border-zinc-200 text-zinc-900',
+};
 
 // ============================================================================
 // TYPES
@@ -26,6 +75,8 @@ export interface SnapshotRow {
   product_id: string
   product_code: string
   product_name: string
+  category_name?: string
+  sub_category?: string
   morning_count: number
   shift_handover: number
   evening_count: number
@@ -66,7 +117,12 @@ function EditableCell({
   hasError = false,
 }: EditableCellProps) {
   const [isEditing, setIsEditing] = useState(false)
-  const [localValue, setLocalValue] = useState(value.toString())
+  const [localValue, setLocalValue] = useState((value ?? 0).toString())
+
+  // Update local state when prop changes
+  useMemo(() => {
+    setLocalValue((value ?? 0).toString())
+  }, [value])
 
   const handleBlur = () => {
     setIsEditing(false)
@@ -74,7 +130,7 @@ function EditableCell({
     if (!isNaN(numValue) && numValue !== value) {
       onChange(numValue)
     } else {
-      setLocalValue(value.toString())
+      setLocalValue((value ?? 0).toString())
     }
   }
 
@@ -96,7 +152,7 @@ function EditableCell({
           readonly && 'bg-gray-50 text-gray-600'
         )}
       >
-        {value.toFixed(2)}
+        {(value ?? 0).toFixed(2)}
       </div>
     )
   }
@@ -127,7 +183,7 @@ function EditableCell({
         hasError && 'border border-red-500 bg-red-50'
       )}
     >
-      {value.toFixed(2)}
+      {(value ?? 0).toFixed(2)}
     </div>
   )
 }
@@ -136,6 +192,12 @@ function EditableCell({
 // MAIN COMPONENT
 // ============================================================================
 
+import { DataGrid } from '@/components/ui/data-grid'
+
+// ... (keep types and EditableCell component same as before) ...
+// Actually, I need to keep the imports and EditableCell definition.
+// I will replace valid ranges.
+
 export function DailySnapshotGrid({
   data,
   onUpdate,
@@ -143,18 +205,25 @@ export function DailySnapshotGrid({
   onApprove,
   isEditable = true,
   isLoading = false,
-}: DailySnapshotGridProps) {
-  const [sorting, setSorting] = useState<SortingState>([])
-  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
-  const [globalFilter, setGlobalFilter] = useState('')
+  headerActions: externalHeaderActions,
+}: DailySnapshotGridProps & { headerActions?: React.ReactNode }) {
+  // We don't need sorting/filtering state here anymore, DataGrid handles it.
+  // We only need localData and edit tracking.
   const [editedRows, setEditedRows] = useState<Set<string>>(new Set())
-
-  // Track local edits
   const [localData, setLocalData] = useState(data)
 
   // Update local data when prop changes
   useMemo(() => {
     setLocalData(data)
+  }, [data])
+
+  // Mock Average Daily Demand (To be replaced with real hook later)
+  const averageDailyDemand = useMemo(() => {
+    const map = new Map<string, number>()
+    data.forEach(row => {
+      map.set(row.product_id, Math.floor(Math.random() * 50) + 10)
+    })
+    return map
   }, [data])
 
   const handleCellUpdate = async (rowId: string, field: string, value: any) => {
@@ -204,118 +273,192 @@ export function DailySnapshotGrid({
   const columns = useMemo<ColumnDef<SnapshotRow>[]>(
     () => [
       {
-        accessorKey: 'product_code',
-        header: 'Code',
+        accessorKey: 'product_name',
+        header: 'المنتج',
         cell: ({ row }) => (
-          <div className="font-medium text-sm">{row.original.product_code}</div>
+          <div className="flex flex-col max-w-[180px]">
+            <span className="font-medium truncate" title={row.original.product_name}>
+              {row.original.product_name}
+            </span>
+            {row.original.notes && (
+              <span className="text-[10px] text-amber-600 truncate">{row.original.notes}</span>
+            )}
+          </div>
         ),
-        size: 100,
+        footer: 'الإجمالي',
+        size: 150, // Reduced from 200
+        enableHiding: false, // Always visible
       },
       {
-        accessorKey: 'product_name',
-        header: 'Product',
+        accessorKey: 'product_code',
+        header: 'الكود',
         cell: ({ row }) => (
-          <div className="font-medium">{row.original.product_name}</div>
+          <div className="font-medium text-sm text-muted-foreground">{row.original.product_code}</div>
         ),
-        size: 200,
+        size: 80,
+        enableHiding: true,
+      },
+      {
+        accessorKey: 'category_name',
+        header: 'الفئة',
+        cell: ({ row }) => row.original.category_name,
+        enableHiding: true,
+      },
+      {
+        accessorKey: 'sub_category',
+        header: 'المجموعة',
+        cell: ({ row }) => row.original.sub_category || 'Other',
+        enableHiding: true,
+        sortingFn: (rowA, rowB) => {
+          // Custom sorting based on specific business order
+          const a = rowA.original.sub_category || ''
+          const b = rowB.original.sub_category || ''
+          const indexA = SUB_CATEGORY_ORDER.indexOf(a)
+          const indexB = SUB_CATEGORY_ORDER.indexOf(b)
+
+          // Items found in the list should come first, sorted by index
+          if (indexA !== -1 && indexB !== -1) return indexA - indexB
+          // Items in list come before items not in list
+          if (indexA !== -1) return -1
+          if (indexB !== -1) return 1
+          // Fallback to alphabetical for others
+          return a.localeCompare(b)
+        },
+      },
+      {
+        id: 'avg_demand',
+        header: 'متوسط الطلب',
+        cell: ({ row }) => {
+          const avg = averageDailyDemand.get(row.original.product_id) || 0
+          return (
+            <div className="px-3 py-2 text-right font-mono text-xs text-muted-foreground bg-slate-50">
+              {avg.toFixed(1)}
+            </div>
+          )
+        },
+        size: 90,
       },
       {
         accessorKey: 'morning_count',
-        header: 'Morning Count',
+        header: 'رصيد الصباح',
         cell: ({ row }) => (
           <EditableCell
             value={row.original.morning_count}
             onChange={(value) =>
               handleCellUpdate(row.original.id, 'morning_count', value)
             }
-            readonly={!isEditable || row.original.status !== 'draft'}
+            readonly={!isEditable || (row.original.status && row.original.status !== 'draft')}
           />
         ),
+        footer: ({ table }) => {
+          const total = table.getFilteredRowModel().rows.reduce((sum, row) => sum + (row.original.morning_count || 0), 0)
+          return <div className="text-right px-3 font-mono">{total.toFixed(2)}</div>
+        },
         size: 120,
       },
       {
         accessorKey: 'shift_handover',
-        header: 'Shift Handover',
+        header: 'استلام الوردية',
         cell: ({ row }) => (
           <EditableCell
             value={row.original.shift_handover}
             onChange={(value) =>
               handleCellUpdate(row.original.id, 'shift_handover', value)
             }
-            readonly={!isEditable || row.original.status !== 'draft'}
+            readonly={!isEditable || (row.original.status && row.original.status !== 'draft')}
           />
         ),
+        footer: ({ table }) => {
+          const total = table.getFilteredRowModel().rows.reduce((sum, row) => sum + (row.original.shift_handover || 0), 0)
+          return <div className="text-right px-3 font-mono">{total.toFixed(2)}</div>
+        },
         size: 120,
       },
       {
         accessorKey: 'sales_reported',
-        header: 'Sales Reported',
+        header: 'المبيعات المسجلة',
         cell: ({ row }) => (
           <EditableCell
             value={row.original.sales_reported}
             onChange={(value) =>
               handleCellUpdate(row.original.id, 'sales_reported', value)
             }
-            readonly={!isEditable || row.original.status !== 'draft'}
+            readonly={!isEditable || (row.original.status && row.original.status !== 'draft')}
           />
         ),
+        footer: ({ table }) => {
+          const total = table.getFilteredRowModel().rows.reduce((sum, row) => sum + (row.original.sales_reported || 0), 0)
+          return <div className="text-right px-3 font-mono">{total.toFixed(2)}</div>
+        },
         size: 120,
       },
       {
         accessorKey: 'expected_closing',
-        header: 'Expected Closing',
+        header: 'الرصيد المتوقع',
         cell: ({ row }) => (
           <EditableCell
             value={row.original.expected_closing}
-            onChange={() => {}}
+            onChange={() => { }}
             autoCalculated
           />
         ),
+        footer: ({ table }) => {
+          const total = table.getFilteredRowModel().rows.reduce((sum, row) => sum + (row.original.expected_closing || 0), 0)
+          return <div className="text-right px-3 font-mono">{total.toFixed(2)}</div>
+        },
         size: 140,
       },
       {
         accessorKey: 'evening_count',
-        header: 'Evening Count',
+        header: 'جرد المساء',
         cell: ({ row }) => (
           <EditableCell
             value={row.original.evening_count}
             onChange={(value) =>
               handleCellUpdate(row.original.id, 'evening_count', value)
             }
-            readonly={!isEditable || row.original.status !== 'draft'}
+            readonly={!isEditable || (row.original.status && row.original.status !== 'draft')}
           />
         ),
+        footer: ({ table }) => {
+          const total = table.getFilteredRowModel().rows.reduce((sum, row) => sum + (row.original.evening_count || 0), 0)
+          return <div className="text-right px-3 font-mono">{total.toFixed(2)}</div>
+        },
         size: 120,
       },
       {
         accessorKey: 'variance',
-        header: 'Variance',
+        header: 'العجز / الزيادة',
         cell: ({ row }) => {
           const severity = getVarianceSeverity(row.original.variance_percentage)
           return (
             <div
               className={cn(
-                'px-3 py-2 text-right font-mono font-semibold',
+                'px-3 py-2 text-right font-mono font-semibold rounded-md',
                 severity === 'critical' && 'bg-red-100 text-red-700',
                 severity === 'warning' && 'bg-yellow-100 text-yellow-700',
                 severity === 'normal' && 'bg-green-50 text-green-700'
               )}
             >
-              {row.original.variance.toFixed(2)}
+              {row.original.variance !== undefined ? row.original.variance.toFixed(2) : '0.00'}
             </div>
           )
+        },
+        footer: ({ table }) => {
+          const total = table.getFilteredRowModel().rows.reduce((sum, row) => sum + (row.original.variance || 0), 0)
+          return <div className={cn("text-right px-3 font-mono font-bold", total < 0 ? "text-red-600" : "text-green-600")}>{total.toFixed(2)}</div>
         },
         size: 100,
       },
       {
         accessorKey: 'variance_percentage',
-        header: 'Variance %',
+        header: 'نسبة الفرق %',
         cell: ({ row }) => {
           const severity = getVarianceSeverity(row.original.variance_percentage)
           return (
             <div
               className={cn(
-                'px-3 py-2 text-right font-mono font-semibold flex items-center justify-end gap-1',
+                'px-3 py-2 text-right font-mono font-semibold flex items-center justify-end gap-1 rounded-md',
                 severity === 'critical' && 'bg-red-100 text-red-700',
                 severity === 'warning' && 'bg-yellow-100 text-yellow-700',
                 severity === 'normal' && 'bg-green-50 text-green-700'
@@ -323,7 +466,26 @@ export function DailySnapshotGrid({
             >
               {severity === 'critical' && <AlertCircle className="h-4 w-4" />}
               {severity === 'warning' && <AlertTriangle className="h-4 w-4" />}
-              {row.original.variance_percentage.toFixed(2)}%
+              {row.original.variance_percentage !== undefined ? row.original.variance_percentage.toFixed(2) : '0.00'}%
+            </div>
+          )
+        },
+        footer: ({ table }) => {
+          const rows = table.getFilteredRowModel().rows
+          const totalVariance = rows.reduce((sum, row) => sum + (row.original.variance || 0), 0)
+          const totalExpected = rows.reduce((sum, row) => sum + (row.original.expected_closing || 0), 0)
+
+          if (totalExpected === 0) return <div className="text-right px-3 font-mono">-</div>
+
+          const pct = (totalVariance / totalExpected) * 100
+          const severity = getVarianceSeverity(pct)
+
+          return (
+            <div className={cn("text-right px-3 font-mono font-bold",
+              severity === 'critical' ? "text-red-600" :
+                severity === 'warning' ? "text-yellow-600" : "text-green-600"
+            )}>
+              {pct.toFixed(2)}%
             </div>
           )
         },
@@ -331,7 +493,7 @@ export function DailySnapshotGrid({
       },
       {
         accessorKey: 'status',
-        header: 'Status',
+        header: 'الحالة',
         cell: ({ row }) => (
           <Badge
             variant={
@@ -342,14 +504,14 @@ export function DailySnapshotGrid({
                   : 'outline'
             }
           >
-            {row.original.status}
+            {row.original.status === 'approved' ? 'معتمد' : row.original.status === 'locked' ? 'مغلق' : 'مسودة'}
           </Badge>
         ),
         size: 100,
       },
       {
         id: 'actions',
-        header: 'Actions',
+        header: 'إجراءات',
         cell: ({ row }) => (
           <div className="flex gap-2">
             {row.original.status === 'draft' && onApprove && (
@@ -360,7 +522,7 @@ export function DailySnapshotGrid({
                 disabled={isLoading}
               >
                 <Check className="h-4 w-4 mr-1" />
-                Approve
+                اعتماد
               </Button>
             )}
           </div>
@@ -368,130 +530,67 @@ export function DailySnapshotGrid({
         size: 120,
       },
     ],
-    [isEditable, isLoading, onApprove]
+    [isEditable, isLoading, onApprove, averageDailyDemand]
   )
 
-  const table = useReactTable({
-    data: localData,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    onSortingChange: setSorting,
-    onColumnFiltersChange: setColumnFilters,
-    onGlobalFilterChange: setGlobalFilter,
-    state: {
-      sorting,
-      columnFilters,
-      globalFilter,
-    },
-  })
+  const headerActions = (
+    <>
+      {editedRows.size > 0 && (
+        <span className="text-sm text-muted-foreground animate-pulse">
+          {editedRows.size} modifications pending...
+        </span>
+      )}
+
+      {externalHeaderActions}
+
+      <Button
+        onClick={onSave}
+        disabled={isLoading || editedRows.size === 0}
+        size="sm"
+        className={cn(editedRows.size > 0 && "bg-blue-600 hover:bg-blue-700 text-white")}
+      >
+        <Save className="h-4 w-4 mr-2" />
+        حفظ التعديلات
+      </Button>
+    </>
+  )
 
   return (
     <div className="space-y-4">
-      {/* Toolbar */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2 flex-1">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <Input
-              placeholder="Search products..."
-              value={globalFilter}
-              onChange={(e) => setGlobalFilter(e.target.value)}
-              className="pl-9"
-            />
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {editedRows.size > 0 && (
-            <span className="text-sm text-gray-600">
-              {editedRows.size} unsaved change{editedRows.size > 1 ? 's' : ''}
-            </span>
-          )}
-          <Button onClick={onSave} disabled={isLoading || editedRows.size === 0}>
-            <Save className="h-4 w-4 mr-2" />
-            Save Changes
-          </Button>
-        </div>
-      </div>
-
-      {/* Grid */}
-      <div className="border rounded-lg overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
-            <thead className="bg-gray-50 sticky top-0 z-10">
-              {table.getHeaderGroups().map((headerGroup) => (
-                <tr key={headerGroup.id}>
-                  {headerGroup.headers.map((header) => (
-                    <th
-                      key={header.id}
-                      className="px-3 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider border-b"
-                      style={{ width: header.getSize() }}
-                    >
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(
-                            header.column.columnDef.header,
-                            header.getContext()
-                          )}
-                    </th>
-                  ))}
-                </tr>
-              ))}
-            </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
-              {table.getRowModel().rows.map((row) => (
-                <tr
-                  key={row.id}
-                  className={cn(
-                    'hover:bg-gray-50 transition-colors',
-                    editedRows.has(row.original.id) && 'bg-blue-50'
-                  )}
-                >
-                  {row.getVisibleCells().map((cell) => (
-                    <td
-                      key={cell.id}
-                      className="border-b"
-                      style={{ width: cell.column.getSize() }}
-                    >
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {table.getRowModel().rows.length === 0 && (
-          <div className="text-center py-12 text-gray-500">
-            No snapshots found. Create your first daily inventory snapshot.
-          </div>
-        )}
-      </div>
+      <DataGrid
+        columns={columns}
+        data={localData}
+        searchable={true}
+        searchPlaceholder="ابحث باسم المنتج أو الكود..."
+        frozenColumns={1}
+        virtualScrolling={false}
+        headerActions={headerActions}
+        pageSize={500}
+        initialGrouping={['sub_category']}
+        initialExpanded={true}
+        getGroupRowClassName={(val) => {
+          const style = GROUP_STYLES[val]
+          return style ? `${style} border-b font-medium` : 'bg-muted/30 dark:bg-muted/10 font-medium'
+        }}
+      />
 
       {/* Legend */}
-      <div className="flex items-center gap-6 text-sm text-gray-600">
+      <div className="flex items-center gap-6 text-sm text-muted-foreground justify-end bg-muted/20 p-2 rounded-md border" dir="rtl">
         <div className="flex items-center gap-2">
-          <div className="w-4 h-4 bg-yellow-50 border border-yellow-200 rounded" />
-          <span>Auto-calculated</span>
+          <div className="w-3 h-3 bg-yellow-50 border border-yellow-200 rounded-sm" />
+          <span>حساب تلقائي</span>
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-4 h-4 bg-gray-50 border border-gray-200 rounded" />
-          <span>Read-only</span>
+          <div className="w-3 h-3 bg-green-50 border border-green-200 rounded-sm" />
+          <span>فرق طبيعي (&lt;2%)</span>
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-4 h-4 bg-green-50 border border-green-200 rounded" />
-          <span>Normal variance (&lt;2%)</span>
+          <div className="w-3 h-3 bg-yellow-100 border border-yellow-300 rounded-sm" />
+          <span>تنبيه (2-5%)</span>
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-4 h-4 bg-yellow-100 border border-yellow-300 rounded" />
-          <span>Warning (2-5%)</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="w-4 h-4 bg-red-100 border border-red-300 rounded" />
-          <span>Critical (&gt;5%)</span>
+          <div className="w-3 h-3 bg-red-100 border border-red-300 rounded-sm" />
+          <span>حرِج (&gt;5%)</span>
         </div>
       </div>
     </div>

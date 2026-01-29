@@ -14,6 +14,7 @@ export interface AuthResult {
   dbUserId?: string; // Internal DB UUID
   sessionId?: string;
   role?: string;
+  branchId?: string | null;
   error?: string;
 }
 
@@ -22,6 +23,7 @@ export interface AuthenticatedRequest extends Request {
   dbUserId?: string; // Internal DB UUID
   sessionId?: string;
   role?: string;
+  branchId?: string | null;
 }
 
 /**
@@ -157,7 +159,8 @@ export async function authenticate(request: Request, env: Env): Promise<AuthResu
       if (user) {
         dbRole = user.role;
         dbUserId = user.id;
-        console.log(`[AUTH] DB Lookup Success. User: ${result.userId}, DB ID: ${dbUserId}, Role: ${dbRole}`);
+        result.branchId = user.branch_id;
+        console.log(`[AUTH] DB Lookup Success. User: ${result.userId}, DB ID: ${dbUserId}, Role: ${dbRole}, Branch: ${result.branchId}`);
       } else {
         console.warn(`[AUTH] User not found in DB! Clerk ID: ${result.userId}. Falling back to token role: ${dbRole}`);
       }
@@ -214,6 +217,7 @@ export function requireAuth(
     authenticatedRequest.dbUserId = authResult.dbUserId;
     authenticatedRequest.sessionId = authResult.sessionId;
     authenticatedRequest.role = authResult.role;
+    authenticatedRequest.branchId = authResult.branchId;
 
     return handler(authenticatedRequest, env, params);
   };
@@ -237,6 +241,7 @@ export function optionalAuth(
       authenticatedRequest.dbUserId = authResult.dbUserId;
       authenticatedRequest.sessionId = authResult.sessionId;
       authenticatedRequest.role = authResult.role;
+      authenticatedRequest.branchId = authResult.branchId;
     }
 
     return handler(authenticatedRequest, env, params);

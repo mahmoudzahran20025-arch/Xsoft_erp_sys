@@ -1,11 +1,12 @@
 'use client'
 
 import { DocumentList } from '@/components/documents/document-list'
-import { useDocuments } from '@/lib/hooks/use-documents'
+import { useDocuments, useDeleteDocument } from '@/lib/hooks/use-documents'
 import { Skeleton } from '@/components/ui/skeleton'
 
-export function DocumentsContainer() {
-    const { data: documents, isLoading, deleteDocument } = useDocuments()
+export function DocumentsContainer({ defaultTab = 'all' }: { defaultTab?: string }) {
+    const { data: documents, isLoading } = useDocuments()
+    const { mutate: deleteDocument } = useDeleteDocument()
 
     if (isLoading) {
         return (
@@ -21,6 +22,7 @@ export function DocumentsContainer() {
         <DocumentList
             documents={documents || []}
             onDelete={deleteDocument}
+            defaultTab={defaultTab}
         />
     )
 }

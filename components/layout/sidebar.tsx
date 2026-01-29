@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { LucideIcon, LayoutDashboard, Package, FileText, ShoppingCart, Wallet, Users, CheckSquare, Bell, Settings, X, CreditCard, Shield, BarChart3 } from 'lucide-react'
+import { LucideIcon, LayoutDashboard, Package, FileText, ShoppingCart, Wallet, Users, CheckSquare, Bell, Settings, X, CreditCard, Shield, BarChart3, DollarSign } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -43,6 +43,11 @@ const defaultItems: SidebarItem[] = [
     label: 'Documents',
     icon: FileText,
     href: '/dashboard/documents',
+  },
+  {
+    label: 'Financials',
+    icon: DollarSign,
+    href: '/dashboard/financials',
   },
   {
     label: 'Sales',
@@ -86,8 +91,35 @@ const defaultItems: SidebarItem[] = [
   },
 ]
 
+import { useAuth } from '@/lib/providers/auth-provider'
+
 export function Sidebar({ items = defaultItems, collapsed = false, isLoading = false }: SidebarProps) {
   const pathname = usePathname()
+  const { user } = useAuth()
+
+  // Filter items based on role
+  const filteredItems = items.filter(item => {
+    // Hide Financials from non-privileged roles (e.g. staff, factory)
+    // Assuming 'admin', 'manager', 'accountant' (if exists) can see it.
+    // 'staff', 'factory_manager' cannot.
+    if (item.href === '/dashboard/financials') {
+      if (!user) return false // No user, hide
+      const role = user.role
+      return ['admin', 'manager', 'owner'].includes(role)
+    }
+    // Hide Settings from non-admins/owners
+    if (item.href === '/dashboard/settings') {
+      if (!user) return false
+      const role = user.role
+      return ['admin', 'owner'].includes(role)
+    }
+    return true
+  })
+
+  // Prevent hydration mismatch by returning null or skeleton until client loads?
+  // Actually, useAuth result might be null initially.
+  // Sidebar is always rendered.
+  // We should render full items if user is loading? No, hide sensitive.
 
   if (isLoading) {
     return (
@@ -137,7 +169,7 @@ export function Sidebar({ items = defaultItems, collapsed = false, isLoading = f
 
       <ScrollArea className="h-[calc(100vh-8rem)]">
         <nav className="space-y-1 p-2" aria-label="Main menu">
-          {items.map((item) => (
+          {filteredItems.map((item) => (
             <SidebarNavItem
               key={item.href}
               item={item}

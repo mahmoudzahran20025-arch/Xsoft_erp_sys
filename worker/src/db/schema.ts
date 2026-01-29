@@ -75,6 +75,7 @@ export const products = sqliteTable('products', {
   code: text('code').notNull().unique(),
   name: text('name').notNull(),
   category_id: text('category_id').references(() => categories.id),
+  sub_category: text('sub_category'),
   product_type: text('product_type', {
     enum: ['physical', 'service', 'composite'],
   })
@@ -126,6 +127,8 @@ export const inventoryMovements = sqliteTable(
     quantity: real('quantity').notNull(),
     reference_type: text('reference_type'),
     reference_id: text('reference_id'),
+    document_id: text('document_id').references(() => documents.id),
+    sale_id: text('sale_id').references(() => sales.id),
     created_by: text('created_by')
       .notNull()
       .references(() => users.id),
@@ -158,27 +161,48 @@ export const inventoryMovements = sqliteTable(
 /**
  * Shifts table
  */
-export const shifts = sqliteTable('shifts', {
+/**
+ * Shifts table (Consolidated - formerly cash_shifts)
+ */
+export const shifts = sqliteTable('cash_shifts', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
-  branch_id: text('branch_id')
-    .notNull()
-    .references(() => branches.id),
-  user_id: text('user_id').notNull(), // User who opened the shift
-  open_time: text('open_time').notNull().$defaultFn(() => new Date().toISOString()),
-  close_time: text('close_time'),
-  status: text('status', { enum: ['open', 'closed', 'locked'] }).notNull().default('open'),
+  shift_date: integer('shift_date', { mode: 'timestamp' }).notNull(),
+  branch_id: text('branch_id').notNull().references(() => branches.id),
+  cashier_id: text('cashier_id').notNull().references(() => users.id), // User who opened the shift
   opening_balance: real('opening_balance').notNull(),
   closing_balance: real('closing_balance'),
+  expected_closing: real('expected_closing'),
+  variance: real('variance'),
+
+  // V2 Financial Summary
+  total_sales: real('total_sales'),
+  total_expenses: real('total_expenses'),
+  financial_summary: text('financial_summary', { mode: 'json' }), // JSON snapshot of close {cash, visa, etc}
+  discrepancy_reason: text('discrepancy_reason'),
+
+  status: text('status', { enum: ['open', 'closed', 'locked'] }).notNull().default('open'),
   notes: text('notes'),
-  operational_date: text('operational_date'),
-  total_sales: real('total_sales').notNull().default(0),
-  total_expenses: real('total_expenses').notNull().default(0),
-  net_cash: real('net_cash').notNull().default(0),
-  date_bucket_day: text('date_bucket_day'),
-  date_bucket_month: text('date_bucket_month'),
-  created_at: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
-  updated_at: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
-})
+  opened_at: integer('opened_at', { mode: 'timestamp' }).notNull(),
+  closed_at: integer('closed_at', { mode: 'timestamp' }),
+});
+
+/**
+ * User Transactions (Employee Ledger)
+ * Tracks shortages, overages, and payroll deductions
+ */
+export const userTransactions = sqliteTable('user_transactions', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  user_id: text('user_id').notNull().references(() => users.id),
+  transaction_type: text('transaction_type', {
+    enum: ['shortage', 'overage', 'loan', 'advance', 'repayment', 'bonus', 'penalty']
+  }).notNull(),
+  amount: real('amount').notNull(),
+  shift_id: text('shift_id').references(() => shifts.id),
+  reference_document_id: text('reference_document_id'), // Optional link to a document
+  notes: text('notes'),
+  created_by: text('created_by').notNull().references(() => users.id),
+  created_at: integer('created_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+});
 
 /**
  * Sales table
@@ -203,6 +227,12 @@ export const sales = sqliteTable('sales', {
   cash_amount: real('cash_amount').notNull().default(0),
   card_amount: real('card_amount').notNull().default(0),
   total_amount: real('total_amount').notNull(),
+  subtotal: real('subtotal').default(0),
+  discount_amount: real('discount_amount').default(0),
+  profit: real('profit').default(0),
+  date_bucket_day: text('date_bucket_day'),
+  date_bucket_week: text('date_bucket_week'),
+  date_bucket_month: text('date_bucket_month'),
   notes: text('notes'),
   created_at: text('created_at')
     .notNull()
@@ -296,22 +326,37 @@ export const inventoryDailySnapshots = sqliteTable(
 /**
  * Documents table
  */
+/**
+ * Documents table
+ * Implements "Enterprise Workflow" V2
+ */
 export const documents = sqliteTable('documents', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   document_type: text('document_type', {
-    enum: ['transfer', 'return', 'waste', 'invoice', 'receipt', 'factory_request', 'warehouse_request', 'other'],
+    enum: ['factory_order', 'expense', 'shift_close', 'transfer', 'return', 'waste', 'invoice', 'receipt', 'warehouse_request', 'other'],
   }).notNull(),
   document_number: text('document_number').notNull().unique(),
-  document_date: text('document_date').notNull(),
+  document_date: integer('document_date', { mode: 'timestamp' }).notNull(),
   branch_id: text('branch_id')
     .notNull()
     .references(() => branches.id),
   destination_branch_id: text('destination_branch_id').references(() => branches.id),
   status: text('status', {
-    enum: ['draft', 'pending', 'approved', 'posted', 'locked'],
+    enum: ['draft', 'submitted', 'approved', 'dispatched', 'received', 'discrepancy', 'reconciled', 'closed', 'pending', 'posted', 'locked'], // kept legacy statuses for safety
   })
     .notNull()
     .default('draft'),
+
+  // Link to Active Shift (Hard Linkage)
+  shift_id: text('shift_id').references(() => shifts.id),
+
+  // V2 Workflow Fields
+  current_authority: text('current_authority', {
+    enum: ['branch', 'factory', 'ops_manager', 'admin']
+  }),
+  has_discrepancy: integer('has_discrepancy', { mode: 'boolean' }).default(false),
+  locked: integer('locked', { mode: 'boolean' }).default(false),
+
   fulfillment_status: text('fulfillment_status', {
     enum: ['pending', 'partial', 'fulfilled', 'disputed']
   }).default('pending'),
@@ -321,14 +366,39 @@ export const documents = sqliteTable('documents', {
     .notNull()
     .references(() => users.id),
   approved_by: text('approved_by').references(() => users.id),
-  approved_at: text('approved_at'),
-  posted_at: text('posted_at'),
-  created_at: text('created_at')
+  approved_at: integer('approved_at', { mode: 'timestamp' }),
+  posted_at: integer('posted_at', { mode: 'timestamp' }),
+
+  // Financial Fields (V2)
+  payment_method: text('payment_method', { enum: ['cash', 'bank_transfer', 'check', 'credit'] }),
+  external_reference: text('external_reference'), // For Invoice # or Receipt #
+  supplier_id: text('supplier_id').references(() => suppliers.id), // Link to Supplier
+  created_at: integer('created_at', { mode: 'timestamp' })
     .notNull()
-    .$defaultFn(() => new Date().toISOString()),
-  updated_at: text('updated_at')
+    .$defaultFn(() => new Date()),
+  updated_at: integer('updated_at', { mode: 'timestamp' })
     .notNull()
-    .$defaultFn(() => new Date().toISOString()),
+    .$defaultFn(() => new Date()),
+})
+
+/**
+ * Suppliers table (New V2)
+ */
+export const suppliers = sqliteTable('suppliers', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  name: text('name').notNull(),
+  contact_person: text('contact_person'),
+  phone: text('phone'),
+  email: text('email'),
+  tax_id: text('tax_id'),
+  address: text('address'),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  created_at: integer('created_at', { mode: 'timestamp' })
+    .notNull()
+    .$defaultFn(() => new Date()),
+  updated_at: integer('updated_at', { mode: 'timestamp' })
+    .notNull()
+    .$defaultFn(() => new Date()),
 })
 
 /**
@@ -342,13 +412,73 @@ export const documentItems = sqliteTable('document_items', {
   product_id: text('product_id')
     .notNull()
     .references(() => products.id),
-  quantity: real('quantity').notNull(),
-  requested_quantity: real('requested_quantity'), // Original ask
-  accepted_quantity: real('accepted_quantity'), // Factory's fulfilled amount
+
+  // The "Golden Rule" Quantities
+  requested_quantity: real('requested_quantity'), // Branch asks
+  accepted_quantity: real('accepted_quantity'), // Factory/Manager approves (was used as 'approved')
+  dispatched_quantity: real('dispatched_quantity'), // Factory sends
+  received_quantity: real('received_quantity'), // Branch receives
+
+  // Legacy/Compatibility
+  quantity: real('quantity').notNull(), // Defaults to accepted or requested
+
+  // Costs
+  unit_price: real('unit_price'), // Sales price / Transfer price
+  unit_cost_estimated: real('unit_cost_estimated'),
+  unit_cost_actual: real('unit_cost_actual'),
+
+  line_status: text('line_status', { enum: ['ok', 'discrepancy'] }).default('ok'),
+
   rejection_reason: text('rejection_reason'),
-  unit_price: real('unit_price').notNull(),
   total_price: real('total_price').notNull(),
   notes: text('notes'),
+  created_at: integer('created_at', { mode: 'timestamp' })
+    .notNull()
+    .$defaultFn(() => new Date()),
+})
+
+/**
+ * Document Discrepancies (New V2)
+ */
+export const documentDiscrepancies = sqliteTable('document_discrepancies', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  document_id: text('document_id').notNull().references(() => documents.id),
+  document_item_id: text('document_item_id').notNull().references(() => documentItems.id),
+
+  expected_qty: real('expected_qty').notNull(),
+  actual_qty: real('actual_qty').notNull(),
+  difference_qty: real('difference_qty').notNull(),
+
+  reason_code: text('reason_code', { enum: ['shortage', 'damage', 'loss', 'count_error', 'custom'] }).notNull(),
+  note: text('note'),
+  resolution_type: text('resolution_type', { enum: ['waste', 'adjustment', 'supplier_claim', 'ignore'] }),
+
+  reported_by: text('reported_by').notNull(),
+  reported_at: integer('reported_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+
+  resolved: integer('resolved', { mode: 'boolean' }).default(false),
+  resolved_by: text('resolved_by'),
+  resolved_at: integer('resolved_at', { mode: 'timestamp' }),
+})
+
+/**
+ * Document Audit Log (New V2)
+ */
+export const documentAuditLog = sqliteTable('document_audit_log', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  document_id: text('document_id').notNull().references(() => documents.id),
+  action: text('action', {
+    enum: ['submit', 'approve', 'dispatch', 'receive', 'adjust', 'reconcile', 'reject', 'close']
+  }).notNull(),
+
+  from_status: text('from_status'),
+  to_status: text('to_status'),
+
+  performed_by: text('performed_by').notNull(),
+  performed_by_role: text('performed_by_role'),
+  performed_at: integer('performed_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+
+  snapshot: text('snapshot'), // JSON of values at the time
 })
 
 /**
@@ -425,6 +555,9 @@ export const attendance = sqliteTable(
     }).default('none'),
     penalty_amount: real('penalty_amount'),
     reviewed_by: text('reviewed_by').references(() => users.id),
+    scheduled_shift: text('scheduled_shift'),
+    delay_minutes: integer('delay_minutes').default(0),
+    total_hours_worked: real('total_hours_worked'),
     created_by: text('created_by')
       .notNull()
       .references(() => users.id),
@@ -529,6 +662,17 @@ export const tasks = sqliteTable('tasks', {
   updated_at: text('updated_at')
     .notNull()
     .$defaultFn(() => new Date().toISOString()),
+  task_type: text('task_type').default('one_time'),
+  task_value: integer('task_value').default(70),
+  actual_points_earned: integer('actual_points_earned'),
+  completion_rate: integer('completion_rate'),
+  manager_notes: text('manager_notes'),
+  employee_notes: text('employee_notes'),
+  completion_time_minutes: integer('completion_time_minutes'),
+  recurrence_pattern: text('recurrence_pattern'),
+  scheduled_date: text('scheduled_date'),
+  assigned_at: text('assigned_at'),
+  started_at: text('started_at'),
 })
 
 // ============================================================================
@@ -555,27 +699,24 @@ export const taskDefinitions = sqliteTable('task_definitions', {
 /**
  * Employee task entries - HR / Payroll / Productivity
  */
+/**
+ * Employee Task Entries - Used for HR/payroll performance tracking
+ */
 export const employeeTaskEntries = sqliteTable('employee_task_entries', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
-  employee_id: text('employee_id')
-    .notNull()
-    .references(() => users.id),
-  task_definition_id: text('task_definition_id')
-    .notNull()
-    .references(() => taskDefinitions.id),
+  employee_id: text('employee_id').notNull().references(() => users.id),
+  branch_id: text('branch_id').notNull().references(() => branches.id),
+  task_definition_id: text('task_definition_id').notNull().references(() => taskDefinitions.id),
   task_value: real('task_value').notNull(),
   rate: real('rate').notNull(),
   points: real('points').notNull(),
-  branch_id: text('branch_id')
+  timestamp: integer('timestamp', { mode: 'timestamp' }).notNull(),
+  status: text('status', { enum: ['pending', 'approved', 'rejected'] }).default('pending'),
+  notes: text('notes'),
+  created_by: text('created_by').notNull().references(() => users.id),
+  created_at: integer('created_at', { mode: 'timestamp' })
     .notNull()
-    .references(() => branches.id),
-  timestamp: text('timestamp').notNull(),
-  created_by: text('created_by')
-    .notNull()
-    .references(() => users.id),
-  created_at: text('created_at')
-    .notNull()
-    .$defaultFn(() => new Date().toISOString()),
+    .$defaultFn(() => new Date()),
 })
 
 /**
@@ -763,6 +904,9 @@ export type NewInventoryBalance = typeof inventoryBalances.$inferInsert
 
 export type EventGroup = typeof eventGroups.$inferSelect
 export type NewEventGroup = typeof eventGroups.$inferInsert
+
+export type UserTransaction = typeof userTransactions.$inferSelect
+export type NewUserTransaction = typeof userTransactions.$inferInsert
 
 /**
  * Payroll Runs table
